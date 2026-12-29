@@ -4,7 +4,7 @@ import { createServerClient } from '@supabase/ssr'
 /** نشست را تازه نگه می‌دارد. بررسی دسترسی اینجا نیست؛ هر صفحه و هر مسیر خودش آن را انجام می‌دهد. */
 export async function proxy(req: NextRequest) {
   let res = NextResponse.next({ request: req })
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL, key = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY
+  const url = process.env.SUPABASE_URL?.trim(), key = process.env.SUPABASE_SERVICE_ROLE_KEY?.trim()
   if (!url || !key || !req.cookies.getAll().some(c => c.name.startsWith('sb-'))) return res
   const s = createServerClient(url, key, {
     cookieOptions: { httpOnly: true, sameSite: 'lax', secure: req.nextUrl.protocol === 'https:' },

@@ -1,6 +1,6 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { getTask, listSubmissions, log, patchTask, type Grade } from '@/lib/db'
-import { env } from '@/lib/env'
+import { webhookSecret } from '@/lib/env'
 import { sanitize } from '@/lib/form'
 import { call, caption, chatId, GRADES, keyboard } from '@/lib/telegram'
 
@@ -14,7 +14,7 @@ const hash = (s: string) => createHash('sha256').update(s).digest()
 /** وبهوک ربات: /start شناسه‌ی چت را می‌دهد، دکمه‌ها گرید را ثبت می‌کنند. */
 export async function POST(req: Request) {
   const given = req.headers.get('x-telegram-bot-api-secret-token') ?? ''
-  if (!env.webhookSecret || !timingSafeEqual(hash(given), hash(env.webhookSecret))) return new Response(null, { status: 401 })
+  if (!webhookSecret || !timingSafeEqual(hash(given), hash(webhookSecret))) return new Response(null, { status: 401 })
   const u = await req.json().catch(() => ({})) as Update
   // خطا هم ۲۰۰ می‌گیرد؛ وگرنه تلگرام همان پیام را بارها می‌فرستد
   try {

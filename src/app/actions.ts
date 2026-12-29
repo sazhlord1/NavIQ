@@ -4,7 +4,7 @@ import { redirect } from 'next/navigation'
 import { profileFor, requireAdmin, requireUser, session, taskFor } from '@/lib/auth'
 import * as db from '@/lib/db'
 import { deliver } from '@/lib/deliver'
-import { env, missingEnv } from '@/lib/env'
+import { env, missingEnv, webhookSecret } from '@/lib/env'
 import { errorsIn, QUESTIONS, sanitize } from '@/lib/form'
 import { toLatin } from '@/lib/fa'
 import { call, CHAT_KEY, TelegramError } from '@/lib/telegram'
@@ -124,9 +124,8 @@ export async function saveChat(_: State, f: FormData): Promise<State> {
 }
 export async function connectBot(_: State): Promise<State> {
   const a = await requireAdmin()
-  if (!/^[\w-]{16,256}$/.test(env.webhookSecret)) return { error: 'TELEGRAM_WEBHOOK_SECRET را با دست‌کم ۱۶ حرف انگلیسی یا عدد تنظیم کنید.' }
   return tg(async () => {
-    await call('setWebhook', { url: `${env.appUrl}/api/telegram`, secret_token: env.webhookSecret, allowed_updates: ['message', 'callback_query'] })
+    await call('setWebhook', { url: `${env.appUrl}/api/telegram`, secret_token: webhookSecret, allowed_updates: ['message', 'callback_query'] })
     await db.log(who(a), 'settings', null, { what: 'اتصال ربات' }); revalidatePath('/admin/settings')
     return 'ربات وصل شد.'
   })

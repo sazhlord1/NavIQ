@@ -6,10 +6,10 @@ import { createServerClient } from '@supabase/ssr'
 import { env, missingEnv } from './env'
 import { getProfile, getTask, insertProfile, touch, type Profile, type Task } from './db'
 
-/** کلاینت ورود؛ نشست در کوکی نگه داشته می‌شود. مرورگر هیچ‌وقت مستقیم به Supabase Auth وصل نمی‌شود. */
+/** کلاینت ورود، فقط روی سرور؛ نشست در کوکی نگه داشته می‌شود. مرورگر هیچ‌وقت مستقیم به Supabase Auth وصل نمی‌شود. */
 export async function session() {
   const jar = await cookies()
-  return createServerClient(env.url, env.anon, {
+  return createServerClient(env.url, env.service, {
     cookieOptions: { httpOnly: true, sameSite: 'lax', secure: env.appUrl.startsWith('https:') },
     cookies: {
       getAll: () => jar.getAll(),

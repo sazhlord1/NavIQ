@@ -22,13 +22,11 @@ Next.js + Supabase (دیتابیس، ورود، فایل) + ربات تلگرا�
 
 | متغیر | مقدار |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` | نشانی پروژه‌ی Supabase |
-| `NEXT_PUBLIC_SUPABASE_ANON_KEY` | کلید anon یا publishable |
+| `SUPABASE_URL` | نشانی پروژه‌ی Supabase |
 | `SUPABASE_SERVICE_ROLE_KEY` | کلید service_role یا secret؛ محرمانه |
 | `ADMIN_EMAIL` | همان ایمیل ادمین در مرحله‌ی ۱ |
-| `APP_URL` | نشانی نهایی سایت، مثل `https://naviq.vercel.app` |
 | `TELEGRAM_BOT_TOKEN` | توکن ربات |
-| `TELEGRAM_WEBHOOK_SECRET` | رشته‌ی تصادفی، دست‌کم ۱۶ حرف انگلیسی یا عدد |
+| `APP_URL` | اختیاری؛ فقط اگر دامنه‌ی اختصاصی دارید |
 
 بعد از هر تغییر در متغیرها باید دوباره Deploy کنید.
 
