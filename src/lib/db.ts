@@ -1,0 +1,142 @@
+import 'server-only'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+import { env } from './env'
+import { FILE_CATEGORIES, MAX_FILE_BYTES, type Answers, type FileCategory } from './form'
+
+/**
+ * تنها جایی که با دیتابیس و فضای فایل حرف می‌زند. برای رفتن به سرور یا دیتابیس دیگر، همین فایل و auth.ts عوض می‌شود.
+ * این توابع با service role کار می‌کنند و مالکیت را بررسی نمی‌کنند؛ صداکننده باید قبلش از auth.ts اجازه بگیرد.
+ */
+export type Profile = { id: string; email: string; name: string; role: 'admin' | 'publisher'; active: boolean; created_at: string; last_seen_at: string | null }
+export type Grade = 'A' | 'B' | 'C'
+export type Outcome = 'open' | 'success' | 'fail'
+export type Task = {
+  id: string; num: number; owner_id: string; title: string; content_type: string | null; deadline: string | null
+  answers: Answers; screen: string | null; version: number; sent_at: string | null
+  delivery: 'pending' | 'ok' | 'failed' | null; delivery_error: string | null; tg_chat_id: string | null; tg_message_id: number | null
+  outcome: Outcome; grade: Grade | null; graded_by: string | null; graded_at: string | null
+  created_at: string; updated_at: string; owner?: { name: string; email: string } | null
+}
+export type FileRow = { id: string; task_id: string; category: FileCategory; name: string; mime: string; size: number; path: string; ready: boolean; download_token: string; created_at: string }
+export type Action =
+  | 'login' | 'task_created' | 'task_sent' | 'task_resent' | 'delivery_failed' | 'outcome' | 'grade' | 'draft_deleted'
+  | 'user_created' | 'user_enabled' | 'user_disabled' | 'password_reset' | 'settings'
+export type Activity = { id: number; actor_id: string | null; actor_label: string; task_id: string | null; action: Action; detail: Record<string, string>; created_at: string; task?: { num: number; title: string } | null }
+
+export const codeOf = (t: { num: number }) => `NQ-${t.num}`
+
+let client: SupabaseClient | null = null
+export const admin = () => (client ??= createClient(env.url, env.service, { auth: { persistSession: false, autoRefreshToken: false } }))
+
+const BUCKET = 'briefs'
+function must<T>(r: { data: T; error: { message: string } | null }): T {
+  if (r.error) throw new Error(`db: ${r.error.message}`)
+  return r.data
+}
+
+/* ---------- کاربرها ---------- */
+export const getProfile = async (id: string) => must(await admin().from('profiles').select('*').eq('id', id).maybeSingle()) as Profile | null
+export const insertProfile = async (p: Pick<Profile, 'id' | 'email' | 'name' | 'role'>) =>
+  must(await admin().from('profiles').insert(p).select('*').single()) as Profile
+export const listProfiles = async () => must(await admin().from('profiles').select('*').order('created_at', { ascending: false })) as Profile[]
+export const setActive = async (id: string, active: boolean) => { must(await admin().from('profiles').update({ active }).eq('id', id)) }
+export const touch = async (id: string) => { await admin().from('profiles').update({ last_seen_at: new Date().toISOString() }).eq('id', id) }
+
+export async function createPublisher(email: string, password: string, name: string): Promise<Profile | 'exists'> {
+  const r = await admin().auth.admin.createUser({ email, password, email_confirm: true })
+  if (r.error) {
+    if (r.error.code === 'email_exists' || r.error.status === 422) return 'exists'
+    throw new Error(`auth: ${r.error.message}`)
+  }
+  try { return await insertProfile({ id: r.data.user.id, email, name, role: 'publisher' }) }
+  catch (e) { await admin().auth.admin.deleteUser(r.data.user.id); throw e }
+}
+export async function setPassword(id: string, password: string) {
+  const r = await admin().auth.admin.updateUserById(id, { password })
+  if (r.error) throw new Error(`auth: ${r.error.message}`)
+}
+
+/* ---------- تسک‌ها ---------- */
+const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+const WITH_OWNER = '*, owner:profiles(name,email)'
+export const getTask = async (id: string) => uuid.test(id)
+  ? must(await admin().from('tasks').select(WITH_OWNER).eq('id', id).maybeSingle()) as Task | null : null
+export async function listTasks(ownerId?: string) {
+  let q = admin().from('tasks').select(WITH_OWNER).order('updated_at', { ascending: false }).limit(1000)
+  if (ownerId) q = q.eq('owner_id', ownerId)
+  return must(await q) as Task[]
+}
+/** پیش‌نویس دست‌نخورده‌ی قبلی را دوباره می‌دهد تا تسک خالی روی هم جمع نشود. */
+export async function createDraft(ownerId: string) {
+  const empty = must(await admin().from('tasks').select('*').eq('owner_id', ownerId).eq('version', 0).eq('answers', '{}').limit(1)) as Task[]
+  if (empty[0]) return { task: empty[0], fresh: false }
+  return { task: must(await admin().from('tasks').insert({ owner_id: ownerId }).select('*').single()) as Task, fresh: true }
+}
+export async function patchTask(id: string, patch: Partial<Task>) { must(await admin().from('tasks').update(patch).eq('id', id)) }
+export async function saveAnswers(id: string, answers: Answers, screen: string | null) {
+  const s = (v: unknown) => typeof v === 'string' ? v : null
+  await patchTask(id, { answers, screen, title: (s(answers.q01_name) ?? '').trim(), content_type: s(answers.q02_content_type), deadline: s(answers.q_deadline), updated_at: new Date().toISOString() })
+}
+export async function recordSubmission(id: string, expected: number) {
+  return must(await admin().rpc('record_submission', { p_task: id, p_expected: expected })) as number | null
+}
+export type Submission = { version: number; answers: Answers; created_at: string }
+export const listSubmissions = async (taskId: string) =>
+  must(await admin().from('submissions').select('version,answers,created_at').eq('task_id', taskId).order('version', { ascending: false })) as Submission[]
+export async function deleteDraft(task: Task) {
+  const paths = (await listFiles(task.id, true)).map(f => f.path)
+  if (paths.length) await admin().storage.from(BUCKET).remove(paths)
+  must(await admin().from('tasks').delete().eq('id', task.id).eq('version', 0))
+}
+
+/* ---------- فایل‌ها ---------- */
+export async function listFiles(taskId: string, all = false) {
+  let q = admin().from('files').select('*').eq('task_id', taskId).order('created_at')
+  if (!all) q = q.eq('ready', true)
+  return must(await q) as FileRow[]
+}
+export async function beginUpload(task: Task, category: FileCategory, name: string, mime: string, size: number) {
+  const ext = /\.([a-z0-9]{1,8})$/i.exec(name)?.[1].toLowerCase()
+  const id = randomUUID()
+  const path = `${codeOf(task)}/${FILE_CATEGORIES[category].folder}/${id}${ext ? `.${ext}` : ''}`
+  const signed = await admin().storage.from(BUCKET).createSignedUploadUrl(path)
+  if (signed.error) throw new Error(`storage: ${signed.error.message}`)
+  must(await admin().from('files').insert({ id, task_id: task.id, category, name, mime, size, path, download_token: randomBytes(24).toString('base64url') }))
+  return { id, url: signed.data.signedUrl }
+}
+export async function finishUpload(taskId: string, id: string): Promise<FileRow | null> {
+  if (!uuid.test(id)) return null
+  const f = must(await admin().from('files').select('*').eq('id', id).eq('task_id', taskId).maybeSingle()) as FileRow | null
+  if (!f) return null
+  const info = await admin().storage.from(BUCKET).info(f.path)
+  if (info.error) return null
+  const size = info.data.size ?? f.size
+  if (size > MAX_FILE_BYTES) { await removeFile(taskId, id); return null }
+  return must(await admin().from('files').update({ ready: true, size }).eq('id', id).select('*').single()) as FileRow
+}
+export async function removeFile(taskId: string, id: string) {
+  if (!uuid.test(id)) return
+  const f = must(await admin().from('files').delete().eq('id', id).eq('task_id', taskId).select('path')) as { path: string }[]
+  if (f[0]) await admin().storage.from(BUCKET).remove([f[0].path])
+}
+export async function downloadUrl(token: string) {
+  const f = must(await admin().from('files').select('*').eq('download_token', token).eq('ready', true).maybeSingle()) as FileRow | null
+  if (!f) return null
+  const r = await admin().storage.from(BUCKET).createSignedUrl(f.path, 300, { download: f.name })
+  return r.data?.signedUrl ?? null
+}
+
+/* ---------- تاریخچه و تنظیمات ---------- */
+export async function log(actor: { id: string | null; label: string }, action: Action, taskId: string | null = null, detail: Record<string, string> = {}) {
+  const r = await admin().from('activity').insert({ actor_id: actor.id, actor_label: actor.label, task_id: taskId, action, detail })
+  if (r.error) console.error('activity', r.error.message)
+}
+export async function listActivity(f: { actorId?: string; taskId?: string; limit?: number } = {}) {
+  let q = admin().from('activity').select('*, task:tasks(num,title)').order('created_at', { ascending: false }).limit(f.limit ?? 100)
+  if (f.actorId) q = q.eq('actor_id', f.actorId)
+  if (f.taskId) q = q.eq('task_id', f.taskId)
+  return must(await q) as Activity[]
+}
+export const getSetting = async (key: string) => (must(await admin().from('settings').select('value').eq('key', key).maybeSingle()) as { value: string } | null)?.value ?? ''
+export const setSetting = async (key: string, value: string) => { must(await admin().from('settings').upsert({ key, value })) }
