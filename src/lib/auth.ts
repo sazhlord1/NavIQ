@@ -19,10 +19,13 @@ export async function session() {
   })
 }
 
-/** پروفایل فعال کاربر، یا null. اولین ورود ADMIN_EMAIL خودش ادمین می‌شود؛ هر حساب بدون پروفایل رد می‌شود. */
+/** پروفایل فعال کاربر، یا null. اولین ورود ADMIN_EMAIL ادمین اصلی می‌شود؛ بقیه ناشرند تا ادمین اصلی نقششان را عوض کند. */
 export async function profileFor(user: { id: string; email?: string }): Promise<Profile | null> {
   let p = await getProfile(user.id)
-  if (!p && user.email && user.email.toLowerCase() === env.adminEmail) p = await insertProfile({ id: user.id, email: user.email, name: 'ادمین', role: 'admin' })
+  if (!p && user.email) {
+    const email = user.email.toLowerCase(), main = email === env.adminEmail
+    p = await insertProfile({ id: user.id, email, name: main ? 'ادمین' : email.split('@')[0], role: main ? 'admin' : 'publisher' })
+  }
   return p?.active ? p : null
 }
 
@@ -35,10 +38,15 @@ export const currentUser = cache(async (): Promise<Profile | null> => {
   return p
 })
 export async function requireUser() { return (await currentUser()) ?? redirect('/login') }
+/** ادمین اصلی: تنها کسی که ارجاع می‌دهد، ادمین اضافه می‌کند و تنظیمات را می‌بیند. */
+export const isMain = (u: Pick<Profile, 'role' | 'email'>) => u.role === 'admin' && u.email.toLowerCase() === env.adminEmail
+export async function requireMain() { const u = await requireAdmin(); return isMain(u) ? u : redirect('/admin/tasks') }
 export async function requireAdmin() { const u = await requireUser(); return u.role === 'admin' ? u : redirect('/') }
 
-/** تسک فقط برای صاحبش یا (در حالت خواندن) ادمین. */
+export const canManage = (user: Profile, t: Task) => isMain(user) || (user.role === 'admin' && !!t.assignees?.some(x => x.admin_id === user.id))
+
+/** نوشتن فقط برای صاحب تسک؛ خواندن برای صاحبش، ادمین اصلی و ادمینی که تسک به او ارجاع شده. */
 export async function taskFor(user: Profile, id: string, mode: 'read' | 'write'): Promise<Task | null> {
   const t = await getTask(id)
-  return t && (t.owner_id === user.id || (mode === 'read' && user.role === 'admin')) ? t : null
+  return t && (t.owner_id === user.id || (mode === 'read' && canManage(user, t))) ? t : null
 }

@@ -4,7 +4,7 @@ import PDFDocument from 'pdfkit'
 import bidiFactory from 'bidi-js'
 import { answerText, FILE_CATEGORIES, isVisible, labelOf, linksKey, QUESTIONS, safeUrl, type FileCategory, type SectionColor } from './form'
 import { fa, faDate, faDay, faSize } from './fa'
-import { COLORS, MASCOTS } from './art'
+import { COLORS, LOGO, MASCOTS } from './art'
 import type { Brief } from './export'
 
 /** ترتیب بخش‌های بریف برای طراح. تست کنترل می‌کند هیچ سؤالی جا نمانده باشد. */
@@ -14,10 +14,10 @@ export const PDF_SECTIONS: { title: string; mascot: string; color: SectionColor;
   { title: 'زمان‌بندی و مهلت پروپوزال', mascot: 'deadline', color: 'cobalt', ids: ['q_deadline', 'q11_dates', 'q12_dependency'] },
   { title: 'مزیت رقابتی و ظرفیت جلب توجه', mascot: 'edge', color: 'lime', ids: ['q13_edge', 'q14_viral'] },
   { title: 'مخاطبان هدف و بازار جغرافیایی', mascot: 'audience', color: 'bubble', ids: ['q15_audience', 'q16_age', 'q17_market'] },
-  { title: 'پلتفرم‌های انتشار', mascot: 'platforms', color: 'aqua', ids: ['q18_platforms', 'q19_main_platform', 'q20_more', 'q20_note', 'p_channel_name', 'p_channel_link', 'p_channel_owner', 'p_stats', 'p_similar', 'p_repost'] },
+  { title: 'پلتفرم‌های انتشار', mascot: 'platforms', color: 'aqua', ids: ['q18_platforms', 'q18_vod', 'q18_social', 'q18_podcast', 'q18_tv', 'q18_site', 'q19_main_platform', 'q20_more', 'q20_note', 'p_channel_name', 'p_channel_link', 'p_channel_owner', 'p_stats', 'p_similar', 'p_repost'] },
   { title: 'عوامل اصلی و آثار شاخص', mascot: 'crew', color: 'grape', ids: ['q21_director', 'c_works', 'c_people', 'c_success'] },
   { title: 'همکاری خلاقانه و فرصت‌های اسپانسری', mascot: 'sponsorship', color: 'leaf', ids: ['q22_creative', 'q23_notes', 's_limits', 's_campaign'] },
-  { title: 'اطلاعات مالی و تأمین سرمایه', mascot: 'finance', color: 'sun', ids: ['m_need_status', 'm_need', 'm_funding', 'm_funded', 'm_multi', 'm_support'] },
+  { title: 'اطلاعات مالی و تأمین سرمایه', mascot: 'finance', color: 'sun', ids: ['m_need_status', 'm_need', 'm_funding', 'm_funded', 'm_multi', 'm_support', 'm_support_note'] },
   { title: 'حقوق، مجوزها و محدودیت‌ها', mascot: 'rights', color: 'teal', ids: ['r_ownership', 'r_permits', 'r_limits'] },
   { title: 'توضیحات تکمیلی', mascot: 'extra', color: 'grape', ids: ['x_notes', 'x_link', 'x_tips'] },
   { title: 'اطلاعات تماس', mascot: 'contact', color: 'bubble', ids: ['q24_contact_name', 'q25_contact_role', 'q26_phone', 'q27_email', 'k_alt'] },
@@ -25,7 +25,7 @@ export const PDF_SECTIONS: { title: string; mascot: string; color: SectionColor;
 
 const bidi = bidiFactory()
 const FONT = (w: string) => path.join(process.cwd(), 'src', 'fonts', `Vazirmatn-${w}.ttf`)
-const INK = COLORS.ink, MUTE = '#6B6B70', LINE = '#E6E6E8'
+const BRAND = '#A855C7', INK = COLORS.ink, MUTE = '#6B6B70', LINE = '#E6E6E8'
 const PAGE = { w: 595.28, h: 841.89, m: 52 }
 const TOP = 86, BOTTOM = PAGE.h - 64, RIGHT = PAGE.w - PAGE.m, WIDTH = PAGE.w - PAGE.m * 2
 
@@ -106,6 +106,14 @@ class Writer {
     for (const l of this.wrap(t, s, width)) { this.need(this.lh(s)); this.line(l, right, this.y, s); this.y += this.lh(s) }
   }
 
+  logo(x: number, y: number, width: number, color: string, hole: string) {
+    const d = this.doc
+    d.save().translate(x, y).scale(width / 364).translate(-43, -33)
+    d.path(LOGO.outer).fill(color); d.path(LOGO.notch).fill(hole)
+    d.moveTo(LOGO.i.x, LOGO.i.y0).lineTo(LOGO.i.x, LOGO.i.y1).lineWidth(LOGO.i.w).lineCap('round').strokeColor(hole).stroke()
+    d.circle(LOGO.q.x, LOGO.q.y, LOGO.q.r).fill(hole); d.circle(LOGO.dot.x, LOGO.dot.y, LOGO.dot.r).fill(color)
+    d.restore()
+  }
   mascot(id: string, color: SectionColor, x: number, y: number, size: number) {
     const m = MASCOTS[id], d = this.doc, c = COLORS[color]
     const mix = (hex: string, to: number, k: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('')
@@ -135,9 +143,9 @@ export async function toPdf(b: Brief): Promise<Buffer> {
 
   /* ---- جلد ---- */
   d.addPage()
-  d.save().path('M0 0H595.28V356C520 420 430 372 330 404C210 442 90 420 0 372Z').fill(COLORS.sun).restore()
-  w.mascot('project', 'tomato', 300, 150, 230); w.mascot('edge', 'aqua', 176, 238, 140); w.mascot('contact', 'bubble', 70, 214, 164)
-  w.line('NavIQ', RIGHT, 48, { font: 'k', size: 20, ltr: true })
+  d.save().path('M0 0H595.28V356C520 420 430 372 330 404C210 442 90 420 0 372Z').fill(BRAND).restore()
+  w.mascot('project', 'tomato', 300, 150, 230); w.mascot('edge', 'aqua', 176, 238, 140); w.mascot('contact', 'sun', 70, 214, 164)
+  w.logo(RIGHT - 96, 44, 96, '#FFFFFF', BRAND)
   w.y = 470
   w.text(title, { font: 'k', size: 30 })
   w.y += 2
@@ -209,7 +217,7 @@ export async function toPdf(b: Brief): Promise<Buffer> {
     d.font('r').fontSize(9.5).fillColor(MUTE).text(b.code, PAGE.m, 38, { lineBreak: false })
     d.moveTo(PAGE.m, 62).lineTo(RIGHT, 62).lineWidth(.7).strokeColor(LINE).stroke()
     w.line(`صفحه ${fa(i + 1)} از ${fa(count)}`, RIGHT, PAGE.h - 42, { font: 'r', size: 9, color: MUTE })
-    w.line('NavIQ', PAGE.m + 28, PAGE.h - 42, { font: 'k', size: 9, color: MUTE, ltr: true })
+    w.logo(PAGE.m, PAGE.h - 46, 38, BRAND, '#FFFFFF')
   }
   d.end()
   return done

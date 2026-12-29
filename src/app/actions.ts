@@ -1,17 +1,23 @@
 'use server'
 import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
-import { profileFor, requireAdmin, requireUser, session, taskFor } from '@/lib/auth'
+import { createHash } from 'node:crypto'
+import { headers } from 'next/headers'
+import { canManage, isMain, profileFor, requireAdmin, requireMain, requireUser, session, taskFor } from '@/lib/auth'
 import * as db from '@/lib/db'
 import { deliver } from '@/lib/deliver'
 import { env, missingEnv, webhookSecret } from '@/lib/env'
 import { errorsIn, QUESTIONS, sanitize } from '@/lib/form'
 import { toLatin } from '@/lib/fa'
-import { call, CHAT_KEY, TelegramError } from '@/lib/telegram'
+import { gradeTask, setGrade } from '@/lib/grade'
+import type { Grade } from '@/lib/grading'
+import { botName, call, CHAT_KEY, refreshMessages, TelegramError } from '@/lib/telegram'
 
 export type State = { ok?: string; error?: string } | null
 const who = (u: db.Profile) => ({ id: u.id, label: u.name || u.email })
 const field = (f: FormData, k: string) => String(f.get(k) ?? '').trim()
+const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/
+const weak = (p: string) => p.length < 8 ? 'رمز عبور باید دست‌کم ۸ کاراکتر باشد.' : null
 
 export async function login(_: State, f: FormData): Promise<State> {
   if (missingEnv().length) return { error: 'سرور هنوز به دیتابیس وصل نشده است.' }
@@ -28,6 +34,25 @@ export async function login(_: State, f: FormData): Promise<State> {
   await db.touch(p.id); await db.log(who(p), 'login')
   redirect(p.role === 'admin' ? '/admin' : '/')
 }
+export async function signup(_: State, f: FormData): Promise<State> {
+  if (missingEnv().length) return { error: 'سرور هنوز به دیتابیس وصل نشده است.' }
+  const name = field(f, 'name').slice(0, 120), email = field(f, 'email').toLowerCase(), password = String(f.get('password') ?? '')
+  if (!name) return { error: 'یک نام برای خودتان بنویسید.' }
+  if (!EMAIL.test(email)) return { error: 'ایمیل درست نیست.' }
+  const w = weak(password); if (w) return { error: w }
+  const addr = ((await headers()).get('x-forwarded-for') ?? '').split(',')[0].trim()
+  const ip = createHash('sha256').update(`${env.service}:${addr}`).digest('hex').slice(0, 16)
+  try {
+    if (await db.recentSignups(ip) >= 5) return { error: 'از این اتصال چند حساب ساخته شده است. یک ساعت دیگر دوباره امتحان کنید.' }
+    const p = await db.createUserAccount(email, password, name)
+    if (p === 'exists') return { error: 'با این ایمیل قبلاً حساب ساخته شده است. از صفحه ورود وارد شوید.' }
+    await db.log(who(p), 'signup', null, { ip })
+    const { error } = await (await session()).auth.signInWithPassword({ email, password })
+    if (error) return { ok: 'حساب ساخته شد. حالا از صفحه ورود وارد شوید.' }
+    await db.touch(p.id)
+  } catch (e) { console.error(e); return { error: 'حساب ساخته نشد. چند لحظه دیگر دوباره امتحان کنید.' } }
+  redirect('/')
+}
 export async function logout() {
   if (!missingEnv().length) await (await session()).auth.signOut({ scope: 'local' })
   redirect('/login')
@@ -41,7 +66,8 @@ export async function newTask() {
   redirect(`/tasks/${task.id}/edit`)
 }
 
-export type SubmitResult = { status: 'sent' } | { status: 'undelivered'; error: string } | { status: 'invalid'; ids: string[] } | { status: 'error'; error: string }
+export type SubmitResult = { status: 'sent' } | { status: 'invalid'; ids: string[] } | { status: 'error'; error: string }
+/** ثبت نسخه، گرید خودکار و خبر به ادمین اصلی. ارسال برای طراح بعد از ارجاع انجام می‌شود. */
 export async function submitTask(id: string): Promise<SubmitResult> {
   const u = await requireUser(), t = await taskFor(u, id, 'write')
   if (!t) return { status: 'error', error: 'این تسک پیدا نشد.' }
@@ -50,17 +76,22 @@ export async function submitTask(id: string): Promise<SubmitResult> {
   const v = await db.recordSubmission(id, t.version)
   if (!v) return { status: 'error', error: 'این فرم همین الان ارسال شده است. صفحه را تازه کنید.' }
   await db.log(who(u), v > 1 ? 'task_resent' : 'task_sent', id, { version: String(v) })
-  const r = await deliver(id, who(u))
+  // نسخه ثبت شده است؛ از اینجا به بعد هیچ خطایی نباید به ناشر بگوید فرم نرسیده
+  try {
+    await gradeTask(id)
+    const main = await db.mainAdmin(), team = (t.assignees ?? []).map(x => x.admin_id)
+    await db.notify([...(main ? [main.id] : []), ...team], v > 1 ? 'resent' : 'new_task', id)
+    await deliver(id, who(u))
+  } catch (e) { console.error('after submit', e) }
   revalidatePath('/', 'layout')
-  return r.ok ? { status: 'sent' } : { status: 'undelivered', error: r.error }
+  return { status: 'sent' }
 }
 export async function retryDelivery(id: string): Promise<State> {
-  const u = await requireUser(), t = await taskFor(u, id, 'read')
-  if (!t || !t.version) return { error: 'این تسک پیدا نشد.' }
-  if (t.delivery === 'ok') return { ok: 'این نسخه قبلاً رسیده است.' }
+  const u = await requireAdmin(), t = await db.getTask(id)
+  if (!t || !t.version || !canManage(u, t)) return { error: 'این تسک پیدا نشد.' }
   const r = await deliver(id, who(u))
   revalidatePath(`/tasks/${id}`)
-  return r.ok ? { ok: 'برای طراح ارسال شد.' } : { error: r.error }
+  return r.ok ? { ok: 'به تلگرام رسید.' } : { error: r.error }
 }
 const OUTCOMES: db.Outcome[] = ['open', 'success', 'fail']
 export async function setOutcome(id: string, outcome: db.Outcome): Promise<State> {
@@ -76,17 +107,76 @@ export async function removeDraft(id: string) {
   revalidatePath('/tasks'); redirect('/tasks')
 }
 
-/* ---------- ادمین ---------- */
-const weak = (p: string) => p.length < 8 ? 'رمز عبور باید دست‌کم ۸ کاراکتر باشد.' : null
+/* ---------- ادمین‌ها ---------- */
+export async function changeGrade(id: string, grade: Grade): Promise<State> {
+  const u = await requireAdmin(), t = await db.getTask(id)
+  if (!t || !t.version || !canManage(u, t) || !['A', 'B', 'C'].includes(grade)) return { error: 'گرید ثبت نشد.' }
+  await setGrade(t, grade, who(u))
+  revalidatePath('/admin/tasks'); revalidatePath(`/tasks/${id}`)
+  return { ok: 'ثبت شد.' }
+}
+/** فقط ادمین اصلی. ادمین‌های تازه در پنل و تلگرام خبر می‌گیرند و بریف برایشان می‌رود. */
+export async function assignTask(id: string, adminIds: string[]): Promise<State> {
+  const u = await requireMain(), t = await db.getTask(id)
+  if (!t || !t.version) return { error: 'این تسک پیدا نشد.' }
+  const admins = (await db.listAdmins()).filter(a => a.active && !isMain(a)), before = new Set((t.assignees ?? []).map(x => x.admin_id))
+  const want = new Set(adminIds.filter(x => admins.some(a => a.id === x)))
+  const add = admins.filter(a => want.has(a.id) && !before.has(a.id)), drop = [...before].filter(x => !want.has(x))
+  for (const x of drop) { await db.unassign(id, x); await db.log(who(u), 'unassigned', id, { to: t.assignees!.find(a => a.admin_id === x)?.admin?.name ?? '' }) }
+  for (const a of add) { await db.assign(id, a.id); await db.log(who(u), 'assigned', id, { to: a.name || a.email }) }
+  await db.notify(add.map(a => a.id), 'assigned', id)
+  let r: State = { ok: 'ثبت شد.' }
+  if (add.length) { const d = await deliver(id, who(u)); if (!d.ok) r = { error: `ارجاع ثبت شد و در پنل دیده می‌شود، ولی به تلگرام نرسید: ${d.error}` } }
+  else if (drop.length && !want.size) await db.patchTask(id, { delivery: null, delivery_error: null })
+  if (add.length || drop.length) await refreshMessages((await db.getTask(id))!)
+  revalidatePath('/admin/tasks'); revalidatePath(`/tasks/${id}`)
+  return r
+}
+export async function markRead() { const u = await requireUser(); await db.readNotes(u.id); revalidatePath('/admin', 'layout') }
+export async function connectMyTelegram(): Promise<{ url: string } | { error: string }> {
+  const u = await requireAdmin()
+  try { return { url: `https://t.me/${await botName()}?start=${await db.newLinkToken(u.id)}` } }
+  catch (e) { return { error: e instanceof TelegramError ? e.message : 'لینک ساخته نشد. دوباره امتحان کنید.' } }
+}
+export async function addAdmin(_: State, f: FormData): Promise<State> {
+  const u = await requireMain()
+  const name = field(f, 'name').slice(0, 120), email = field(f, 'email').toLowerCase(), password = String(f.get('password') ?? '')
+  if (!EMAIL.test(email)) return { error: 'ایمیل درست نیست.' }
+  try {
+    let p = await db.profileByEmail(email)
+    if (p?.role === 'admin') return { error: 'این حساب همین الان ادمین است.' }
+    const authId = p ? null : await db.authUserByEmail(email)
+    if (authId) p = await db.insertProfile({ id: authId, email, name: name || email.split('@')[0], role: 'admin' })
+    else if (p) await db.patchProfile(p.id, { role: 'admin', active: true, ...(name ? { name } : {}) })
+    else {
+      if (!name) return { error: 'این ایمیل هنوز حساب ندارد؛ نامش را هم بنویسید.' }
+      const w = weak(password); if (w) return { error: 'این ایمیل هنوز حساب ندارد؛ یک رمز دست‌کم ۸ کاراکتری هم بگذارید.' }
+      const c = await db.createUserAccount(email, password, name, 'admin')
+      if (c === 'exists') return { error: 'حساب ساخته نشد. دوباره امتحان کنید.' }
+      p = c
+    }
+    await db.log(who(u), 'admin_added', null, { user: name || p.name || email })
+    revalidatePath('/admin', 'layout')
+    return { ok: `${name || p.name || email} ادمین شد.` }
+  } catch (e) { console.error(e); return { error: 'ادمین اضافه نشد. دوباره امتحان کنید.' } }
+}
+export async function removeAdmin(id: string) {
+  const u = await requireMain(), p = await db.getProfile(id)
+  if (!p || p.role !== 'admin' || isMain(p)) return
+  await db.patchProfile(id, { role: 'publisher' })
+  await db.log(who(u), 'admin_removed', null, { user: p.name })
+  revalidatePath('/admin', 'layout')
+}
 
+/* ---------- ادمین اصلی ---------- */
 export async function createUser(_: State, f: FormData): Promise<State> {
-  const a = await requireAdmin()
+  const a = await requireMain()
   const name = field(f, 'name').slice(0, 120), email = field(f, 'email').toLowerCase(), password = String(f.get('password') ?? '')
   if (!name) return { error: 'نام ناشر را وارد کنید.' }
-  if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) return { error: 'ایمیل درست نیست.' }
+  if (!EMAIL.test(email)) return { error: 'ایمیل درست نیست.' }
   const w = weak(password); if (w) return { error: w }
   try {
-    const p = await db.createPublisher(email, password, name)
+    const p = await db.createUserAccount(email, password, name)
     if (p === 'exists') return { error: 'برای این ایمیل قبلاً حساب ساخته شده است.' }
     await db.log(who(a), 'user_created', null, { user: name })
   } catch (e) { console.error(e); return { error: 'حساب ساخته نشد. دوباره امتحان کنید.' } }
@@ -94,16 +184,16 @@ export async function createUser(_: State, f: FormData): Promise<State> {
   return { ok: `حساب ${name} ساخته شد.` }
 }
 export async function resetPassword(id: string, _: State, f: FormData): Promise<State> {
-  const a = await requireAdmin(), p = await db.getProfile(id), password = String(f.get('password') ?? '')
-  if (!p || p.role === 'admin') return { error: 'این حساب پیدا نشد.' }
+  const a = await requireMain(), p = await db.getProfile(id), password = String(f.get('password') ?? '')
+  if (!p || isMain(p)) return { error: 'این حساب پیدا نشد.' }
   const w = weak(password); if (w) return { error: w }
   try { await db.setPassword(id, password) } catch (e) { console.error(e); return { error: 'رمز عوض نشد. دوباره امتحان کنید.' } }
   await db.log(who(a), 'password_reset', null, { user: p.name })
   return { ok: 'رمز جدید ثبت شد.' }
 }
 export async function toggleUser(id: string) {
-  const a = await requireAdmin(), p = await db.getProfile(id)
-  if (!p || p.role === 'admin') return
+  const a = await requireMain(), p = await db.getProfile(id)
+  if (!p || isMain(p)) return
   await db.setActive(id, !p.active)
   await db.log(who(a), p.active ? 'user_disabled' : 'user_enabled', null, { user: p.name })
   revalidatePath('/admin', 'layout')
@@ -112,7 +202,7 @@ const tg = async (fn: () => Promise<string>): Promise<State> => {
   try { return { ok: await fn() } } catch (e) { if (!(e instanceof TelegramError)) console.error(e); return { error: e instanceof TelegramError ? e.message : 'انجام نشد. دوباره امتحان کنید.' } }
 }
 export async function saveChat(_: State, f: FormData): Promise<State> {
-  const a = await requireAdmin()
+  const a = await requireMain()
   const id = toLatin(field(f, 'chat')).replace(/\s/g, '')
   if (!/^-?\d{4,20}$/.test(id)) return { error: 'شناسه فقط عدد است و برای گروه‌ها با منفی شروع می‌شود؛ مثل ‎-1001234567890' }
   return tg(async () => {
@@ -123,7 +213,7 @@ export async function saveChat(_: State, f: FormData): Promise<State> {
   })
 }
 export async function connectBot(_: State): Promise<State> {
-  const a = await requireAdmin()
+  const a = await requireMain()
   return tg(async () => {
     await call('setWebhook', { url: `${env.appUrl}/api/telegram`, secret_token: webhookSecret, allowed_updates: ['message', 'callback_query'] })
     await db.log(who(a), 'settings', null, { what: 'اتصال ربات' }); revalidatePath('/admin/settings')

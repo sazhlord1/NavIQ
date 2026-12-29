@@ -2,7 +2,7 @@
 import { useId, useMemo, useState } from 'react'
 import { isVisible, labelOf, MAX_WORKS, optionsOf, otherKey, TEXTAREA_MAX, UNITS, type Answers, type Approx, type Dates, type Money, type Question, type Value, type Work } from '@/lib/form'
 import { fa, faDate, faMoney, jParse, jStr, monthLength, MONTHS, MONTH_PARTS, SEASONS, toLatin, today, weekday, type JDate } from '@/lib/fa'
-import { Glyph, OptionIcon } from './Icon'
+import { BrandIcon, Glyph, OptionIcon } from './Icon'
 import { Uploader, type UFile } from './Uploader'
 
 export type FieldCtx = { answers: Answers; set: (k: string, v: Value) => void; errors: Record<string, string>; taskId: string; files: UFile[]; setFiles: (f: (x: UFile[]) => UFile[]) => void }
@@ -68,7 +68,7 @@ function Options({ q, ctx, name }: { q: Question; ctx: FieldCtx; name: string })
   const { answers: a, set } = ctx
   const opts = optionsOf(q, a), v = a[q.id]
   const ids = Array.isArray(v) ? v as string[] : v ? [v as string] : []
-  const long = opts.some(o => o.label.length > 34)
+  const long = opts.some(o => o.label.length > 34 || o.places)
   const full = !!q.pick && ids.length >= q.pick
   const toggle = (id: string) => {
     if (q.type === 'radio') return set(q.id, id)
@@ -80,7 +80,7 @@ function Options({ q, ctx, name }: { q: Question; ctx: FieldCtx; name: string })
   const otherOn = opts.some(o => o.other && ids.includes(o.id))
   return (
     <>
-      <div className={`opts ${long ? 'opts-list' : ''} ${opts.length <= 4 && !long ? 'opts-few' : ''}`}>
+      <div className={`opts ${opts.some(o => o.logo) ? 'opts-brand' : ''} ${long ? 'opts-list' : ''} ${opts.length <= 4 && !long ? 'opts-few' : ''}`}>
         {opts.map((o, i) => {
           const on = ids.includes(o.id)
           // گزینه‌های «نامشخص» جای بقیه را می‌گیرند، پس حتی وقتی سقف پر است باز می‌مانند
@@ -88,8 +88,11 @@ function Options({ q, ctx, name }: { q: Question; ctx: FieldCtx; name: string })
           return (
             <label key={o.id} className="opt" data-on={on} data-off={off}>
               <input type={q.type === 'radio' ? 'radio' : 'checkbox'} name={name} checked={on} disabled={off} onChange={() => toggle(o.id)} />
-              <OptionIcon name={o.icon} i={i} />
-              <span className="opt-label">{o.label}</span>
+              {o.logo ? <BrandIcon id={o.logo} /> : <OptionIcon name={o.icon} i={i} />}
+              <span className="opt-label">{o.label}
+                {o.sub && <span className="opt-sub">{o.sub}</span>}
+                {o.places && <span className="opt-places"><Glyph name="tv" size={15} /><span><b>بسترهای قابل اجرا</b> {o.places}</span></span>}
+              </span>
               <span className="opt-check" aria-hidden="true"><Glyph name="check" size={14} /></span>
             </label>
           )

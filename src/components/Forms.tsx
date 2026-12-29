@@ -1,10 +1,10 @@
 'use client'
 import { useActionState, useState, useTransition } from 'react'
-import { connectBot, createUser, login, removeDraft, resetPassword, retryDelivery, saveChat, setOutcome, type State } from '@/app/actions'
+import { connectBot, createUser, login, signup, removeDraft, resetPassword, retryDelivery, saveChat, setOutcome, type State } from '@/app/actions'
 import type { Outcome } from '@/lib/db'
 import { Glyph } from './Icon'
 
-const Note = ({ s }: { s: State }) => s ? <p className={`msg ${s.error ? 'msg-bad' : 'msg-ok'}`} role={s.error ? 'alert' : 'status'}>{s.error ?? s.ok}</p> : null
+export const Note = ({ s }: { s: State }) => s ? <p className={`msg ${s.error ? 'msg-bad' : 'msg-ok'}`} role={s.error ? 'alert' : 'status'}>{s.error ?? s.ok}</p> : null
 
 export function LoginForm() {
   const [s, act, busy] = useActionState(login, null)
@@ -17,6 +17,22 @@ export function LoginForm() {
           <button type="button" className="link" onClick={() => setSee(!see)}>{see ? 'پنهان کردن' : 'نمایش'}</button></span></label>
       <Note s={s} />
       <button className="btn btn-go" disabled={busy}>{busy ? 'در حال ورود...' : 'ورود'}</button>
+    </form>
+  )
+}
+
+export function SignupForm() {
+  const [s, act, busy] = useActionState(signup, null)
+  const [see, setSee] = useState(false), [v, setV] = useState({ name: '', email: '' })
+  return (
+    <form action={act} className="stack">
+      <label className="lab">نام شما یا مجموعه<input className="input" name="name" required maxLength={120} autoComplete="name" value={v.name} onChange={e => setV({ ...v, name: e.target.value })} /></label>
+      <label className="lab">ایمیل<input className="input input-ltr" dir="ltr" type="email" name="email" autoComplete="username" required value={v.email} onChange={e => setV({ ...v, email: e.target.value })} /></label>
+      <label className="lab">رمز عبور، دست‌کم ۸ کاراکتر
+        <span className="pass"><input className="input input-ltr" dir="ltr" type={see ? 'text' : 'password'} name="password" autoComplete="new-password" required minLength={8} />
+          <button type="button" className="link" onClick={() => setSee(!see)}>{see ? 'پنهان کردن' : 'نمایش'}</button></span></label>
+      <Note s={s} />
+      <button className="btn btn-go" disabled={busy}>{busy ? 'در حال ساخت حساب...' : 'ساختن حساب'}</button>
     </form>
   )
 }
@@ -43,6 +59,7 @@ export function DeleteDraft({ id, title }: { id: string; title: string }) {
 
 /* ---------- ادمین ---------- */
 const generate = () => { const c = 'abcdefghjkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789'; const out: string[] = []; while (out.length < 12) { const b = crypto.getRandomValues(new Uint8Array(1))[0]; if (b < 220) out.push(c[b % c.length]) } return out.join('') }
+export const Generate = ({ onMake }: { onMake: (v: string) => void }) => <button type="button" className="link" onClick={() => onMake(generate())}>بساز</button>
 function Copy({ text, children }: { text: string; children: React.ReactNode }) {
   const [ok, setOk] = useState(false)
   return <button type="button" className="btn btn-line" onClick={async () => { try { await navigator.clipboard.writeText(text); setOk(true); setTimeout(() => setOk(false), 2000) } catch {} }}><Glyph name={ok ? 'check' : 'copy'} size={16} /> {ok ? 'کپی شد' : children}</button>

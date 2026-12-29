@@ -2,7 +2,6 @@
 import Link from 'next/link'
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from 'react'
 import { submitTask, type SubmitResult } from '@/app/actions'
-import { COLORS } from '@/lib/art'
 import { fa } from '@/lib/fa'
 import { answerText, errorsIn, isVisible, labelOf, linksKey, normalize, progressOf, QUESTIONS, SECTIONS, visibleScreens, type Answers, type Value } from '@/lib/form'
 import { Field, type FieldCtx } from './Fields'
@@ -109,19 +108,18 @@ export function Wizard({ taskId, initial, screen: startAt, files: initialFiles, 
     try { setResult(await submitTask(taskId)); scrollTo({ top: 0 }) } catch { setResult({ status: 'error', error: 'ارسال انجام نشد. اینترنت را بررسی کنید و دوباره بزنید.' }) }
   })
 
-  if (result?.status === 'sent' || result?.status === 'undelivered') return <Done result={result} taskId={taskId} />
+  if (result?.status === 'sent') return <Done taskId={taskId} />
 
   const doneSection = (i: number) => SECTIONS[i].screens.every(s => !Object.keys(errorsIn(s.questions, answers)).length)
   const firstOpen = SECTIONS.findIndex((_, i) => !doneSection(i))
   const reach = Math.max(review ? 13 : cur.sectionIndex, firstOpen < 0 ? 13 : firstOpen)
-  const color = review ? COLORS.sun : COLORS[cur.section.color]
   const ctx: FieldCtx = { answers, set, errors, taskId, files, setFiles }
   const hasAny = cur.screen.questions.some(q => q.type === 'files' ? files.some(f => f.category === q.category) || answers[linksKey(q.category!)] : answerText(q, answers))
   const optional = cur.screen.optional
   const saveText = { idle: version ? 'ویرایش نسخه ارسال‌شده' : 'ذخیره خودکار روشن است', saving: 'در حال ذخیره...', saved: 'ذخیره شد', offline: 'اینترنت قطع است؛ پاسخ‌ها روی همین دستگاه مانده‌اند', auth: 'نشست شما تمام شده؛ دوباره وارد شوید' }[save]
 
   return (
-    <div className="wiz" style={{ '--c': color } as React.CSSProperties}>
+    <div className="wiz" data-area="publisher">
       <header className="wiz-top">
         <Logo />
         <p className={`save save-${save}`} role="status">{saveText}{save === 'auth' && <> <a className="link" href="/login" target="_blank">ورود</a></>}</p>
@@ -151,7 +149,7 @@ export function Wizard({ taskId, initial, screen: startAt, files: initialFiles, 
           </div>
           <div className="stage-text">
             <h1>{review ? 'یک نگاه آخر' : cur.section.title}</h1>
-            <p>{review ? 'اگر همه‌چیز درست است، بفرستیدش برای طراح.' : cur.section.intro}</p>
+            <p>{review ? 'اگر همه‌چیز درست است، درخواست را بفرستید.' : cur.section.intro}</p>
           </div>
         </aside>
 
@@ -177,22 +175,21 @@ export function Wizard({ taskId, initial, screen: startAt, files: initialFiles, 
         <button type="button" className="btn btn-line" onClick={back} disabled={index === 0}><Glyph name="prev" /> مرحله قبل</button>
         <span className="wiz-pct">٪{fa(progress.percent)} کامل شده</span>
         {review
-          ? <button type="button" className="btn btn-go" onClick={submit} disabled={sending || missing.length > 0}><Glyph name="send" /> {sending ? 'در حال ارسال...' : version ? 'ارسال نسخه جدید برای طراح' : 'ارسال برای طراح'}</button>
+          ? <button type="button" className="btn btn-go" onClick={submit} disabled={sending || missing.length > 0}><Glyph name="send" /> {sending ? 'در حال ارسال...' : version ? 'ارسال نسخه جدید' : 'ارسال درخواست'}</button>
           : <button type="button" className="btn btn-go" onClick={next}>{optional && !hasAny ? 'رد کردن این بخش' : index === screens.length - 1 ? 'مرور پاسخ‌ها' : 'ادامه'} <Glyph name="next" /></button>}
       </footer>
     </div>
   )
 }
 
-function Done({ result, taskId }: { result: SubmitResult; taskId: string }) {
-  const ok = result.status === 'sent'
+function Done({ taskId }: { taskId: string }) {
   return (
-    <main className="done" style={{ '--c': COLORS[ok ? 'sun' : 'bubble'] } as React.CSSProperties}>
+    <main className="done" data-area="publisher">
       <div className="parade" aria-hidden="true">
-        {(['project', 'sponsorship', 'edge', 'finance', 'contact'] as const).map((id, i) => <Mascot key={id} id={id} color={SECTIONS.find(s => s.id === id)!.color} pose={ok ? 'cheer' : 'idle'} delay={i * .12} size="100%" />)}
+        {(['project', 'sponsorship', 'edge', 'finance', 'contact'] as const).map((id, i) => <Mascot key={id} id={id} color={SECTIONS.find(s => s.id === id)!.color} pose="cheer" delay={i * .12} size="100%" />)}
       </div>
-      <h1>{ok ? 'رفت برای طراح!' : 'فرم ثبت شد، ولی به تلگرام نرسید'}</h1>
-      <p>{ok ? 'بریف کامل در تلگرام طراح است. وقتی گرید پروژه مشخص شود، کنار همین تسک می‌بینیدش.' : `${(result as { error: string }).error} پاسخ‌ها محفوظ‌اند و از صفحه تسک می‌توانید دوباره بفرستید.`}</p>
+      <h1>درخواست شما رسید!</h1>
+      <p>گرید اولیه‌ی پروژه همین حالا کنار تسک آمده است. مدیر NavIQ درخواست را می‌بیند و به طراح ارجاع می‌دهد.</p>
       <div className="row"><Link className="btn btn-go" href={`/tasks/${taskId}`}>دیدن تسک</Link><Link className="btn btn-line" href="/">صفحه اصلی</Link></div>
     </main>
   )

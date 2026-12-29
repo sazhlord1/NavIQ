@@ -2,23 +2,22 @@ import Link from 'next/link'
 import { Timeline } from '@/components/Bits'
 import { CreateUser } from '@/components/Forms'
 import { Bead } from '@/components/Mascot'
-import { requireAdmin } from '@/lib/auth'
-import { chatId } from '@/lib/telegram'
+import { requireMain } from '@/lib/auth'
 import { listActivity, listProfiles, listTasks } from '@/lib/db'
 import { env } from '@/lib/env'
 import { fa, faAgo } from '@/lib/fa'
 import { SECTIONS } from '@/lib/form'
 
 export default async function Admin() {
-  await requireAdmin()
-  const [people, tasks, recent, chat] = await Promise.all([listProfiles(), listTasks(), listActivity({ limit: 12 }), chatId()])
+  const u = await requireMain()
+  const [people, tasks, recent] = await Promise.all([listProfiles(), listTasks(), listActivity({ limit: 12 })])
   const pubs = people.filter(p => p.role === 'publisher'), sent = tasks.filter(t => t.version)
   const online = pubs.filter(p => p.last_seen_at && Date.now() - +new Date(p.last_seen_at) < 15 * 60_000)
   return (
     <>
       <h1>ناشرها</h1>
-      <p className="lead"><strong>{fa(pubs.length)}</strong> ناشر دارید، <strong>{fa(online.length)}</strong> نفر همین الان در پنل است. تا امروز <strong>{fa(sent.length)}</strong> بریف برای طراح رفته و <strong>{fa(sent.filter(t => !t.grade).length)}</strong> تا منتظر گرید است.</p>
-      {!chat && <div className="note note-bad"><strong>تلگرام طراح هنوز وصل نیست</strong><span>تا وصل نشود، بریف‌ها ثبت می‌شوند ولی به طراح نمی‌رسند.</span><Link className="link" href="/admin/settings">وصل کردن تلگرام</Link></div>}
+      <p className="lead"><strong>{fa(pubs.length)}</strong> ناشر دارید، <strong>{fa(online.length)}</strong> نفر همین الان در پنل است. تا امروز <strong>{fa(sent.length)}</strong> درخواست رسیده و <strong>{fa(sent.filter(t => t.outcome === 'open' && !t.assignees?.length).length)}</strong> تا منتظر ارجاع است.</p>
+      {!u.telegram_id && <div className="note"><strong>تلگرام خودتان هنوز وصل نیست</strong><span>تا وصل نشود، درخواست‌های تازه فقط در پنل خبر داده می‌شوند.</span><Link className="link" href="/admin/settings">وصل کردن تلگرام من</Link></div>}
       <section className="block"><h2>ساختن حساب ناشر</h2><CreateUser url={env.appUrl} /></section>
       <div className="cols">
         <section>

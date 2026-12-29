@@ -9,7 +9,7 @@ import { listTasks } from '@/lib/db'
 export const metadata: Metadata = { title: 'تسک‌های قبلی' }
 
 export default async function Tasks() {
-  const u = await requireUser(), tasks = await listTasks(u.id)
+  const u = await requireUser(), tasks = await listTasks({ owner: u.id })
   return (
     <Shell user={u} area="publisher">
       <main className="page">

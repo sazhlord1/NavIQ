@@ -57,6 +57,7 @@ const GLYPHS: Record<string, string> = {
   pin: '<path class="f" d="M12 2.500a7 7 0 0 1 7 7c0 5-7 12-7 12s-7-7-7-12a7 7 0 0 1 7-7z"/>' + eyes(9.5),
   plane: '<path class="f" d="M21 3 3 10.500l6 2.500 2 7 3-4.500 4 2.500z"/>',
   globe: '<circle cx="12" cy="12" r="8.500"/><path d="M3.500 12h17M12 3.500c-5 5-5 12 0 17M12 3.500c5 5 5 12 0 17"/>',
+  bell: '<path d="M6 16V11a6 6 0 0 1 12 0v5l1.500 2h-15zM10 20.500h4"/>', team: '<circle cx="12" cy="7.500" r="3.500"/><path d="M5 20c0-8 14-8 14 0"/><path d="m17 4 1 1 2-2"/>', assign: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-8 13-8 13 0M18 8v6M15 11h6"/>',
   home: '<path class="f" d="m12 3 9 8h-2v9H5v-9H3z"/>' + eyes(14),
   ticket: '<path class="f" d="M3 7h18v3.500a2 2 0 0 0 0 3.500v3.500H3V14a2 2 0 0 0 0-3.500z"/><path class="wl" d="M14 9v1M14 12.500v1M14 16v.5"/>',
   heart: '<path class="f" d="M12 20.500S3 15 3 9a4.500 4.500 0 0 1 9-1 4.500 4.500 0 0 1 9 1c0 6-9 11.500-9 11.500z"/>' + eyes(10.5),
@@ -86,6 +87,11 @@ export function OptionIcon({ name, i }: { name: string; i: number }) {
     </svg>
   )
 }
+
+/** لوگوی پلتفرم‌ها از public/brands. برای عوض‌کردن هر کدام، فایل هم‌نامش را جایگزین کنید. */
+const PNG = new Set(['filimo', 'filmnet', 'sheyda', 'namava', 'bazaar', 'myket'])
+// eslint-disable-next-line @next/next/no-img-element
+export const BrandIcon = ({ id }: { id: string }) => <img className="brand" src={`/brands/${id}.${PNG.has(id) ? 'png' : 'svg'}`} alt="" width={40} height={40} />
 
 /** نشانه‌ی ساده‌ی تک‌رنگ برای دکمه‌ها */
 export function Glyph({ name, size = 20 }: { name: string; size?: number }) {

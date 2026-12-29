@@ -18,7 +18,15 @@ export type Money = { amount: string; unit: string }
 export type Value = string | string[] | Dates | Money | Work[] | undefined
 export type Answers = Record<string, Value>
 
-export type Option = { id: string; label: string; icon: string; other?: boolean; exclusive?: boolean }
+export type Option = {
+  id: string; label: string; icon: string; other?: boolean; exclusive?: boolean
+  /** زیرتوضیح کوتاه داخل کارت */
+  sub?: string
+  /** بسترهای قابل اجرا، فقط به‌عنوان مثال */
+  places?: string
+  /** نام فایل لوگو در public/brands */
+  logo?: string
+}
 export type QType =
   | 'text' | 'textarea' | 'radio' | 'checkbox' | 'tel' | 'email'
   | 'dates' | 'jdate' | 'money' | 'works' | 'files'
@@ -172,7 +180,7 @@ export const SECTIONS: Section[] = [
         { id: 'q14_viral', type: 'checkbox', label: 'چه عواملی می‌توانند باعث جلب توجه یا وایرال شدن این پروژه شوند؟', required: true, pick: 3, options: [
           o('trend', 'موضوع ترند یا مورد توجه روز', 'flame'), o('celebrity', 'حضور چهره یا فرد شناخته‌شده', 'star'),
           o('challenge', 'چالش، رقابت یا موقعیت غیرمنتظره', 'bolt'), o('controversy', 'موضوع جنجالی یا بحث‌برانگیز', 'exclaim'),
-          o('shareable', 'سرگرمی و قابلیت انتشار گسترده', 'share'), o('none', 'ظرفیت وایرال مشخصی ندارد', 'minus', { exclusive: true }),
+          o('shareable', 'سرگرمی و قابلیت انتشار گسترده', 'share'), other(), o('none', 'ظرفیت وایرال مشخصی ندارد', 'minus', { exclusive: true }),
           o('unknown', 'نامشخص', 'question', { exclusive: true }),
         ] },
       ] },
@@ -192,6 +200,7 @@ export const SECTIONS: Section[] = [
         ] },
         { id: 'q17_market', type: 'checkbox', label: 'بازار جغرافیایی اصلی مخاطبان', required: true, pick: 2, options: [
           o('iran', 'ایران', 'pin'), o('diaspora', 'فارسی‌زبانان خارج از ایران', 'plane'), o('global', 'بازار بین‌المللی', 'globe'), o('local', 'بازار محلی / منطقه‌ای', 'home'),
+          o('anywhere', 'بدون جغرافیای مشخص', 'broadcast', { exclusive: true, sub: 'برای همه زبان‌ها و همه کشورها' }),
         ] },
       ] },
     ],
@@ -202,6 +211,18 @@ export const SECTIONS: Section[] = [
     screens: [
       { id: 'platforms-1', questions: [
         { id: 'q18_platforms', type: 'checkbox', label: 'پلتفرم‌های اصلی انتشار پروژه کدام‌اند؟', required: true, options: PLATFORMS },
+        { id: 'q18_vod', type: 'checkbox', label: 'کدام پلتفرم نمایش آنلاین؟', show: a => has(a, 'q18_platforms', 'vod'), options: [
+          o('filimo', 'فیلیمو', 'dots', { logo: 'filimo' }), o('filmnet', 'فیلم‌نت', 'dots', { logo: 'filmnet' }), o('sheyda', 'شیدا', 'dots', { logo: 'sheyda' }), o('namava', 'نماوا', 'dots', { logo: 'namava' }),
+          o('bazaar', 'کافه‌بازار', 'dots', { logo: 'bazaar' }), o('myket', 'مایکت', 'dots', { logo: 'myket' }), other(),
+        ] },
+        { id: 'q18_social', type: 'checkbox', label: 'کدام شبکه اجتماعی؟', show: a => has(a, 'q18_platforms', 'social'), options: [
+          o('youtube', 'یوتیوب', 'dots', { logo: 'youtube' }), o('instagram', 'اینستاگرام', 'dots', { logo: 'instagram' }), o('tiktok', 'تیک‌تاک', 'dots', { logo: 'tiktok' }), other(),
+        ] },
+        { id: 'q18_podcast', type: 'checkbox', label: 'کدام پادکست‌پلتفرم؟', show: a => has(a, 'q18_platforms', 'podcast'), options: [
+          o('castbox', 'کست‌باکس', 'dots', { logo: 'castbox' }), o('spotify', 'اسپاتیفای', 'dots', { logo: 'spotify' }), o('applepodcasts', 'اپل پادکست', 'dots', { logo: 'applepodcasts' }), other(),
+        ] },
+        { id: 'q18_tv', type: 'text', label: 'کدام شبکه تلویزیونی؟', max: 200, show: a => has(a, 'q18_platforms', 'tv'), placeholder: 'برای مثال: شبکه نسیم' },
+        { id: 'q18_site', type: 'text', label: 'نشانی وب‌سایت', max: 300, show: a => has(a, 'q18_platforms', 'website'), placeholder: 'https://' },
         { id: 'q19_main_platform', type: 'radio', label: 'مهم‌ترین پلتفرم انتشار کدام است؟', required: true,
           show: a => Array.isArray(a.q18_platforms) && a.q18_platforms.length > 0,
           options: a => PLATFORMS.filter(p => has(a, 'q18_platforms', p.id)).map(p => ({ ...p, other: false })),
@@ -240,13 +261,14 @@ export const SECTIONS: Section[] = [
     intro: 'دست تیم طراحی برای ایده‌پردازی چقدر باز است؟',
     screens: [
       { id: 'sponsorship-1', questions: [
-        { id: 'q22_creative', type: 'checkbox', label: 'چه ظرفیت‌هایی برای اجرای همکاری خلاقانه، کمپین یا محتوای مارکتینگی در کنار این پروژه وجود دارد؟', required: true, pick: 3, options: [
-          o('campaign', 'امکان تولید محتوای اختصاصی یا کمپین مشترک وجود دارد.', 'megaphone'),
-          o('interactive', 'امکان اجرای فعالیت تعاملی با مخاطبان وجود دارد.', 'hand'),
-          o('in_content', 'امکان استفاده از محصول یا خدمت در جریان محتوا وجود دارد.', 'box'),
-          o('direct', 'امکان معرفی مستقیم محصول یا خدمت وجود دارد.', 'tag'),
-          o('indirect', 'امکان نمایش غیرمستقیم محصول یا خدمت وجود دارد.', 'eye'),
-          o('unknown', 'ظرفیت همکاری خلاقانه هنوز مشخص نیست.', 'question', { exclusive: true }),
+        { id: 'q22_creative', type: 'checkbox', label: 'چه ظرفیت‌هایی برای اجرای همکاری خلاقانه، کمپین یا محتوای مارکتینگی در کنار این پروژه وجود دارد؟', required: true, pick: 3,
+          help: 'بسترهای نوشته‌شده مثال‌اند؛ امکان اجرا به حقوق انتشار و قرارداد پروژه بستگی دارد.', options: [
+          o('campaign', 'امکان تولید محتوای اختصاصی یا کمپین مشترک وجود دارد.', 'megaphone', { sub: 'امکان طراحی و تولید محتوای اختصاصی برای برند یا اجرای کمپین مشترک وجود دارد؛ مانند ساخت ویدئوی اختصاصی، قسمت ویژه یا محتوای تبلیغاتی مکمل.', places: 'یوتیوب، اینستاگرام، آپارات، وب‌سایت اختصاصی، تلویزیون و پلتفرم‌های VOD' }),
+          o('interactive', 'امکان اجرای فعالیت تعاملی با مخاطبان وجود دارد.', 'hand', { sub: 'امکان مشارکت دادن مخاطبان در فعالیت‌های مرتبط با برند وجود دارد؛ مانند نظرسنجی، مسابقه، چالش، دریافت تجربه و نظر مخاطبان یا تولید محتوای مشارکتی (UGC).', places: 'اینستاگرام (استوری، لایو و کامنت)، یوتیوب (Community و کامنت)، تلگرام، وب‌سایت و پلتفرم‌های تعاملی اختصاصی' }),
+          o('in_content', 'امکان استفاده از محصول یا خدمت در جریان محتوا وجود دارد.', 'box', { sub: 'محصول یا خدمت برند می‌تواند به‌صورت طبیعی در روند محتوا استفاده شود؛ مانند استفاده مجری یا شرکت‌کنندگان از محصول، نمایش کاربرد آن یا به‌کارگیری خدمات برند در بخشی از برنامه یا داستان.', places: 'یوتیوب، تلویزیون، VOD، اینستاگرام، آپارات و سایر بسترهای انتشار ویدئو' }),
+          o('direct', 'امکان معرفی مستقیم محصول یا خدمت وجود دارد.', 'tag', { sub: 'امکان معرفی واضح و هدفمند محصول یا خدمت در محتوا وجود دارد؛ مانند توضیح ویژگی‌ها و مزایا، معرفی نام برند، ارائه پیام تبلیغاتی یا دعوت مخاطب به استفاده و خرید.', places: 'یوتیوب، اینستاگرام، آپارات، تلگرام، وب‌سایت، پادکست و تلویزیون' }),
+          o('indirect', 'امکان نمایش غیرمستقیم محصول یا خدمت وجود دارد.', 'eye', { sub: 'امکان نمایش محصول یا برند بدون معرفی تبلیغاتی مستقیم وجود دارد؛ مانند قرارگیری محصول در صحنه، نمایش لوگو یا بسته‌بندی، حضور برند در پس‌زمینه یا استفاده طبیعی از محصول در موقعیت‌های محتوایی.', places: 'یوتیوب، تلویزیون، VOD، اینستاگرام، آپارات و پلتفرم‌های انتشار محتوای ویدئویی' }),
+          o('unknown', 'ظرفیت همکاری خلاقانه هنوز مشخص نیست.', 'question', { exclusive: true, sub: 'در حال حاضر شکل مشخصی برای همکاری با برند در نظر گرفته نشده است. تیم نوواک‌هاب می‌تواند با بررسی موضوع، ساختار و ظرفیت‌های پروژه، ایده‌های مناسب برای همکاری و اجرای کمپین اسپانسری را پیشنهاد دهد.', places: 'محدودیتی از پیش تعیین نشده و با توجه به ماهیت پروژه و پیشنهاد تیم نوواک‌هاب انتخاب می‌شود' }),
         ] },
       ] },
       { id: 'sponsorship-2', title: 'جزئیات بیشتر اسپانسری', optional: true, questions: [
@@ -280,6 +302,9 @@ export const SECTIONS: Section[] = [
         { id: 'm_support', type: 'checkbox', label: 'نوع حمایت قابل پذیرش', options: [
           o('cash', 'نقدی', 'coin'), o('product', 'محصول', 'box'), o('service', 'خدمات یا تجهیزات', 'wrench'), o('mixed', 'ترکیبی', 'plus'), o('negotiable', 'قابل مذاکره', 'talk'),
         ] },
+        { id: 'm_support_note', type: 'textarea', show: a => ['product', 'service', 'mixed'].some(x => has(a, 'm_support', x)),
+          label: a => `دقیقاً چه ${[has(a, 'm_support', 'product') && 'محصولی', has(a, 'm_support', 'service') && 'خدمات یا تجهیزاتی', has(a, 'm_support', 'mixed') && 'ترکیبی'].filter(Boolean).join(' و چه ')} نیاز دارید؟`,
+          placeholder: 'برای مثال: دو دوربین سینمایی برای ۲۰ روز، لباس بازیگران یا ۵۰ درصد نقدی و بقیه محصول' },
       ] },
     ],
   },
