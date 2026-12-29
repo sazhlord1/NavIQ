@@ -19,11 +19,11 @@ export type Task = {
   delivery: 'pending' | 'ok' | 'failed' | null; delivery_error: string | null; tg_chat_id: string | null; tg_message_id: number | null
   outcome: Outcome; grade: Grade | null; graded_by: string | null; graded_at: string | null
   score: number | null; score_detail: Score | null; auto_grade: Grade | null
-  created_at: string; updated_at: string; owner?: { name: string; email: string } | null; assignees?: Assignee[]
+  rev: string | null; created_at: string; updated_at: string; owner?: { name: string; email: string } | null; assignees?: Assignee[]
 }
 export type FileRow = { id: string; task_id: string; category: FileCategory; name: string; mime: string; size: number; path: string; ready: boolean; download_token: string; created_at: string }
 export type Action =
-  | 'login' | 'task_created' | 'task_sent' | 'task_resent' | 'delivery_failed' | 'outcome' | 'grade' | 'draft_deleted'
+  | 'login' | 'task_created' | 'task_sent' | 'task_resent' | 'delivery_failed' | 'outcome' | 'grade' | 'draft_deleted' | 'task_deleted'
   | 'auto_grade' | 'assigned' | 'unassigned' | 'signup' | 'admin_added' | 'admin_removed' | 'telegram_linked'
   | 'user_created' | 'user_enabled' | 'user_disabled' | 'password_reset' | 'settings'
 export type Activity = { id: number; actor_id: string | null; actor_label: string; task_id: string | null; action: Action; detail: Record<string, string>; created_at: string; task?: { num: number; title: string } | null }
@@ -110,9 +110,10 @@ export async function createDraft(ownerId: string) {
   return { task: must(await admin().from('tasks').insert({ owner_id: ownerId }).select('*').single()) as Task, fresh: true }
 }
 export async function patchTask(id: string, patch: Partial<Task>) { must(await admin().from('tasks').update(patch).eq('id', id)) }
-export async function saveAnswers(id: string, answers: Answers, screen: string | null) {
+/** rev: شناسه‌ی آخرین کسی که فرم را ذخیره کرده */
+export async function saveAnswers(id: string, answers: Answers, screen: string | null, rev: string | null) {
   const s = (v: unknown) => typeof v === 'string' ? v : null
-  await patchTask(id, { answers, screen, title: (s(answers.q01_name) ?? '').trim(), content_type: s(answers.q02_content_type), deadline: s(answers.q_deadline), updated_at: new Date().toISOString() })
+  await patchTask(id, { answers, screen, rev, title: (s(answers.q01_name) ?? '').trim(), content_type: s(answers.q02_content_type), deadline: s(answers.q_deadline), updated_at: new Date().toISOString() })
 }
 export async function recordSubmission(id: string, expected: number) {
   return must(await admin().rpc('record_submission', { p_task: id, p_expected: expected })) as number | null
@@ -120,10 +121,19 @@ export async function recordSubmission(id: string, expected: number) {
 export type Submission = { version: number; answers: Answers; created_at: string }
 export const listSubmissions = async (taskId: string) =>
   must(await admin().from('submissions').select('version,answers,created_at').eq('task_id', taskId).order('version', { ascending: false })) as Submission[]
-export async function deleteDraft(task: Task) {
+/** حذف کامل. اول ردیف پاک می‌شود، بعد فایل‌ها؛ تا اگر دیتابیس خطا داد چیزی از دست نرود. */
+export async function deleteTask(task: Task) {
   const paths = (await listFiles(task.id, true)).map(f => f.path)
-  if (paths.length) await admin().storage.from(BUCKET).remove(paths)
-  must(await admin().from('tasks').delete().eq('id', task.id).eq('version', 0))
+  must(await admin().from('tasks').delete().eq('id', task.id))
+  if (paths.length) { const r = await admin().storage.from(BUCKET).remove(paths); if (r.error) console.error('storage', r.error.message) }
+}
+/** پاسخ‌ها را به آخرین نسخه‌ی ارسال‌شده برمی‌گرداند و فایل‌های بعد از آن را برمی‌دارد. */
+export async function discardChanges(task: Task) {
+  const last = (await listSubmissions(task.id))[0]
+  if (!last || !task.sent_at) return
+  await saveAnswers(task.id, last.answers, null, randomUUID())
+  await patchTask(task.id, { updated_at: task.sent_at })
+  for (const f of await listFiles(task.id, true)) if (+new Date(f.created_at) > +new Date(task.sent_at)) await removeFile(task.id, f.id)
 }
 
 /* ---------- ارجاع، پیام‌های تلگرام، اعلان ---------- */
@@ -134,6 +144,10 @@ export async function unassign(taskId: string, adminId: string) { must(await adm
 
 export type Sent = { chat_id: string; message_id: number }
 export const listSent = async (taskId: string, version: number) => must(await admin().from('deliveries').select('chat_id,message_id').eq('task_id', taskId).eq('version', version)) as Sent[]
+export async function listAllSent(t: Task): Promise<Sent[]> {
+  const all = must(await admin().from('deliveries').select('chat_id,message_id').eq('task_id', t.id)) as Sent[]
+  return t.tg_chat_id && t.tg_message_id && !all.some(s => s.message_id === t.tg_message_id) ? [...all, { chat_id: t.tg_chat_id, message_id: t.tg_message_id }] : all
+}
 export async function recordSent(taskId: string, version: number, s: Sent) {
   must(await admin().from('deliveries').upsert({ task_id: taskId, version, ...s }, { onConflict: 'task_id,version,chat_id' }))
 }

@@ -11,7 +11,7 @@ import { errorsIn, QUESTIONS, sanitize } from '@/lib/form'
 import { toLatin } from '@/lib/fa'
 import { gradeTask, setGrade } from '@/lib/grade'
 import type { Grade } from '@/lib/grading'
-import { botName, call, CHAT_KEY, refreshMessages, TelegramError } from '@/lib/telegram'
+import { botName, markDeleted, call, CHAT_KEY, refreshMessages, TelegramError } from '@/lib/telegram'
 
 export type State = { ok?: string; error?: string } | null
 const who = (u: db.Profile) => ({ id: u.id, label: u.name || u.email })
@@ -69,7 +69,7 @@ export async function newTask() {
 export type SubmitResult = { status: 'sent' } | { status: 'invalid'; ids: string[] } | { status: 'error'; error: string }
 /** ثبت نسخه، گرید خودکار و خبر به ادمین اصلی. ارسال برای طراح بعد از ارجاع انجام می‌شود. */
 export async function submitTask(id: string): Promise<SubmitResult> {
-  const u = await requireUser(), t = await taskFor(u, id, 'write')
+  const u = await requireUser(), t = await taskFor(u, id, 'open')
   if (!t) return { status: 'error', error: 'این تسک پیدا نشد.' }
   const ids = Object.keys(errorsIn(QUESTIONS, sanitize(t.answers)))
   if (ids.length) return { status: 'invalid', ids }
@@ -80,7 +80,7 @@ export async function submitTask(id: string): Promise<SubmitResult> {
   try {
     await gradeTask(id)
     const main = await db.mainAdmin(), team = (t.assignees ?? []).map(x => x.admin_id)
-    await db.notify([...(main ? [main.id] : []), ...team], v > 1 ? 'resent' : 'new_task', id)
+    await db.notify([...(main ? [main.id] : []), ...team].filter(x => x !== u.id), v > 1 ? 'resent' : 'new_task', id)
     await deliver(id, who(u))
   } catch (e) { console.error('after submit', e) }
   revalidatePath('/', 'layout')
@@ -95,16 +95,28 @@ export async function retryDelivery(id: string): Promise<State> {
 }
 const OUTCOMES: db.Outcome[] = ['open', 'success', 'fail']
 export async function setOutcome(id: string, outcome: db.Outcome): Promise<State> {
-  const u = await requireUser(), t = await taskFor(u, id, 'write')
+  const u = await requireUser(), t = await taskFor(u, id, 'own')
   if (!t || !t.version || !OUTCOMES.includes(outcome)) return { error: 'وضعیت ثبت نشد.' }
   if (t.outcome !== outcome) { await db.patchTask(id, { outcome }); await db.log(who(u), 'outcome', id, { outcome }) }
   revalidatePath('/tasks'); revalidatePath(`/tasks/${id}`)
   return { ok: 'ثبت شد.' }
 }
 export async function removeDraft(id: string) {
-  const u = await requireUser(), t = await taskFor(u, id, 'write')
-  if (t && !t.version) { await db.deleteDraft(t); await db.log(who(u), 'draft_deleted', null, { title: t.title }) }
+  const u = await requireUser(), t = await taskFor(u, id, 'own')
+  if (t && !t.version) { await db.deleteTask(t); await db.log(who(u), 'draft_deleted', null, { title: t.title }) }
   revalidatePath('/tasks'); redirect('/tasks')
+}
+/** «منصرف شدن» داخل فرم: پیش‌نویس حذف می‌شود؛ کارتِ ارسال‌شده به آخرین نسخه‌ی ارسالی برمی‌گردد. */
+export async function cancelForm(id: string, seen: string[]): Promise<State> {
+  const u = await requireUser(), t = await taskFor(u, id, 'open')
+  // اگر کس دیگری بعد از باز شدن این فرم چیزی نوشته، تغییر او دست نمی‌خورد
+  if (t?.version) { if (seen.includes(t.rev ?? '')) await db.discardChanges(t) }
+  else if (t) {
+    if (t.owner_id !== u.id) return { error: 'پیش‌نویس را فقط صاحبش از اینجا حذف می‌کند.' }
+    await db.deleteTask(t); await db.log(who(u), 'draft_deleted', null, { title: t.title })
+  }
+  revalidatePath('/', 'layout')
+  return { ok: 'انجام شد.' }
 }
 
 /* ---------- ادمین‌ها ---------- */
@@ -114,6 +126,18 @@ export async function changeGrade(id: string, grade: Grade): Promise<State> {
   await setGrade(t, grade, who(u))
   revalidatePath('/admin/tasks'); revalidatePath(`/tasks/${id}`)
   return { ok: 'ثبت شد.' }
+}
+/** فقط ادمین اصلی: حذف کامل کارت با فایل‌ها و نسخه‌هایش. زیر پیام‌های قبلی تلگرام هم نوشته می‌شود که حذف شده. */
+export async function deleteCard(id: string): Promise<State> {
+  const u = await requireMain(), t = await db.getTask(id)
+  if (t) {
+    const sent = await db.listAllSent(t)
+    await db.deleteTask(t)
+    await db.log(who(u), 'task_deleted', null, { title: t.title, code: db.codeOf(t) })
+    await markDeleted(t, sent)
+  }
+  revalidatePath('/', 'layout')
+  return { ok: 'حذف شد.' }
 }
 /** فقط ادمین اصلی. ادمین‌های تازه در پنل و تلگرام خبر می‌گیرند و بریف برایشان می‌رود. */
 export async function assignTask(id: string, adminIds: string[]): Promise<State> {

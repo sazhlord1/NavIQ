@@ -1,6 +1,6 @@
 import 'server-only'
 import { env } from './env'
-import { codeOf, getSetting, listSent, listSubmissions, setSetting, type Grade, type Task } from './db'
+import { codeOf, getSetting, listSent, listSubmissions, setSetting, type Grade, type Sent, type Task } from './db'
 import { answerText, QUESTIONS, sanitize, type Answers } from './form'
 import { fa, faDate } from './fa'
 
@@ -86,4 +86,10 @@ export async function refreshMessages(t: Task) {
   const text = caption(t, sanitize(subs[0].answers)), reply_markup = keyboard(t)
   await Promise.all(sent.map(s => call('editMessageCaption', { chat_id: s.chat_id, message_id: s.message_id, caption: text, parse_mode: 'HTML', reply_markup })
     .catch(e => console.error('refresh', e instanceof Error ? e.message : e))))
+}
+/** بعد از حذف کارت: دکمه‌ها برداشته می‌شوند تا کسی روی تسکی که دیگر نیست کار نکند. */
+export async function markDeleted(t: Task, sent: Sent[]) {
+  const text = `<b>${esc(cut(t.title, 120))}</b>\nکد: ${codeOf(t)}\n\nاین تسک از NavIQ حذف شده است.`
+  await Promise.all(sent.map(s => call('editMessageCaption', { chat_id: s.chat_id, message_id: s.message_id, caption: text, parse_mode: 'HTML' })
+    .catch(e => console.error('mark deleted', e instanceof Error ? e.message : e))))
 }

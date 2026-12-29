@@ -1,8 +1,9 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useActionState, useRef, useState, useTransition } from 'react'
-import { addAdmin, assignTask, changeGrade, connectMyTelegram, markRead, removeAdmin, type State } from '@/app/actions'
+import { addAdmin, assignTask, changeGrade, connectMyTelegram, deleteCard, markRead, removeAdmin, type State } from '@/app/actions'
 import type { Grade } from '@/lib/grading'
+import { Confirm } from './Confirm'
 import { Glyph } from './Icon'
 import { Generate, Note } from './Forms'
 
@@ -36,6 +37,15 @@ export function Assign({ id, title, team, chosen }: { id: string; title: string;
       </dialog>
     </>
   )
+}
+
+/** حذف کارت از بورد؛ فقط ادمین اصلی می‌بیند و سرور هم دوباره بررسی می‌کند. */
+export function DeleteCard({ id, title, code }: { id: string; title: string; code: string }) {
+  const router = useRouter()
+  return (
+    <Confirm label="حذف" name={title} icon="trash" className="btn btn-quiet btn-small btn-cancel" title={`«${title}» حذف شود؟`} yes="حذف کارت" busyText="در حال حذف..." onYes={async () => { const r = await deleteCard(id); router.refresh(); return r }}>
+      کارت {code} با همه نسخه‌ها و فایل‌هایش از پنل شما، ناشر و طراح پاک می‌شود. این کار برگشت ندارد.
+    </Confirm>)
 }
 
 const MEAN: Record<Grade, string> = { A: 'آماده ارائه', B: 'نیازمند توسعه', C: 'نیازمند تکمیل' }

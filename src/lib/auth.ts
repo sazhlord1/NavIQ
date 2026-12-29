@@ -45,8 +45,8 @@ export async function requireAdmin() { const u = await requireUser(); return u.r
 
 export const canManage = (user: Profile, t: Task) => isMain(user) || (user.role === 'admin' && !!t.assignees?.some(x => x.admin_id === user.id))
 
-/** نوشتن فقط برای صاحب تسک؛ خواندن برای صاحبش، ادمین اصلی و ادمینی که تسک به او ارجاع شده. */
-export async function taskFor(user: Profile, id: string, mode: 'read' | 'write'): Promise<Task | null> {
+/** open: دیدن و ویرایش فرم، برای صاحب تسک، ادمین اصلی و ادمینی که تسک به او ارجاع شده. own: کارهایی که فقط به صاحبش مربوط است. */
+export async function taskFor(user: Profile, id: string, mode: 'open' | 'own'): Promise<Task | null> {
   const t = await getTask(id)
-  return t && (t.owner_id === user.id || (mode === 'read' && canManage(user, t))) ? t : null
+  return t && (t.owner_id === user.id || (mode === 'open' && canManage(user, t))) ? t : null
 }

@@ -10,7 +10,7 @@ const view = (f: FileRow) => ({ id: f.id, category: f.category, name: f.name, si
 async function open(req: Request, ctx: Ctx) {
   const u = await currentUser()
   if (!u) return { err: fail('دوباره وارد شوید.', 401) }
-  const t = await taskFor(u, (await ctx.params).id, 'write')
+  const t = await taskFor(u, (await ctx.params).id, 'open')
   if (!t) return { err: fail('این تسک پیدا نشد.', 404) }
   return { t, body: (await req.json().catch(() => ({}))) as Record<string, unknown> }
 }

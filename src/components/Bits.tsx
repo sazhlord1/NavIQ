@@ -28,6 +28,7 @@ function say(a: Activity) {
     case 'admin_removed': return `${d.user} را از ادمین‌ها برداشت`
     case 'telegram_linked': return 'تلگرامش را وصل کرد'
     case 'draft_deleted': return `پیش‌نویس «${d.title || 'بدون نام'}» را حذف کرد`
+    case 'task_deleted': return `کارت «${d.title || 'بدون نام'}» (${d.code}) را حذف کرد`
     case 'user_created': return `حساب ${d.user} را ساخت`
     case 'user_enabled': return `حساب ${d.user} را فعال کرد`
     case 'user_disabled': return `حساب ${d.user} را غیرفعال کرد`

@@ -3,7 +3,7 @@ import { newTask } from '@/app/actions'
 import { codeOf, type Task } from '@/lib/db'
 import { fa, faDate, faDay } from '@/lib/fa'
 import { progressOf, QUESTIONS, sanitize, type Option } from '@/lib/form'
-import { Assign, GradePicker, type Mate } from './Admin'
+import { Assign, DeleteCard, GradePicker, type Mate } from './Admin'
 import { GradeBadge, OUTCOME, statusOf } from './Bits'
 import { OutcomePicker } from './Forms'
 import { Glyph, OptionIcon } from './Icon'
@@ -67,6 +67,10 @@ function Card({ t, admin, team, fresh }: { t: Task; admin?: Props['admin']; team
       <div className="task-foot">
         <span className="task-code" dir="ltr">{codeOf(t)}</span><span>{faDay(t.sent_at ?? t.created_at)}</span>
         {t.version > 0 && (admin ? <span className={`outcome outcome-${t.outcome}`}>{OUTCOME[t.outcome]}</span> : <OutcomePicker key={t.outcome} id={t.id} value={t.outcome} title={title} />)}
+      </div>
+      <div className="task-tools">
+        <Link className="btn btn-quiet btn-small" href={`/tasks/${t.id}/edit`}><Glyph name="pencil" size={16} /> ویرایش<span className="sr"> {title}</span></Link>
+        {admin === 'main' && <DeleteCard id={t.id} title={title} code={codeOf(t)} />}
       </div>
     </li>
   )

@@ -16,7 +16,7 @@ import { sanitize } from '@/lib/form'
 export const maxDuration = 60
 
 export default async function TaskPage({ params }: { params: Promise<{ id: string }> }) {
-  const u = await requireUser(), t = await taskFor(u, (await params).id, 'read')
+  const u = await requireUser(), t = await taskFor(u, (await params).id, 'open')
   if (!t) notFound()
   const [files, history, subs] = await Promise.all([listFiles(t.id), listActivity({ taskId: t.id }), listSubmissions(t.id)])
   const manage = canManage(u, t), main = isMain(u)
@@ -37,7 +37,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
           {main && t.version > 0 && <Assign id={t.id} title={title} team={team} chosen={(t.assignees ?? []).map(x => x.admin_id)} />}
           {t.version > 0 && t.outcome === 'open' && <span className={`pill ${names ? 'pill-ok' : 'pill-amber'}`}>{manage ? names ? `ارجاع به ${names}` : 'منتظر ارجاع' : statusOf(t)}</span>}
           {t.version > 0 && (mine ? <OutcomePicker key={t.outcome} id={t.id} value={t.outcome} title={title} /> : <span className={`outcome outcome-${t.outcome}`}>{OUTCOME[t.outcome]}</span>)}
-          {mine && <Link className={`btn ${t.version ? 'btn-line' : 'btn-go'}`} href={`/tasks/${t.id}/edit`}><Glyph name="pencil" size={18} /> {t.version ? 'ویرایش و ارسال نسخه جدید' : 'ادامه فرم'}</Link>}
+          {(mine || manage) && <Link className={`btn ${t.version ? 'btn-line' : 'btn-go'}`} href={`/tasks/${t.id}/edit`}><Glyph name="pencil" size={18} /> {t.version ? 'ویرایش و ارسال نسخه جدید' : mine ? 'ادامه فرم' : 'ویرایش فرم'}</Link>}
           <a className="btn btn-line" href={`/api/tasks/${t.id}/export?f=pdf`}><Glyph name="download" size={18} /> PDF</a>
           <a className="btn btn-line" href={`/api/tasks/${t.id}/export?f=csv`}><Glyph name="download" size={18} /> CSV</a>
           {!mine && <a className="btn btn-line" href={`/api/tasks/${t.id}/export?f=json`}><Glyph name="download" size={18} /> JSON</a>}

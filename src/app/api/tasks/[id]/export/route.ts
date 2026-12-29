@@ -11,7 +11,7 @@ const TYPES = { pdf: 'application/pdf', csv: 'text/csv; charset=utf-8', json: 'a
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const u = await currentUser()
   if (!u) return new Response('برای دانلود وارد شوید.', { status: 401 })
-  const t = await taskFor(u, (await params).id, 'read')
+  const t = await taskFor(u, (await params).id, 'open')
   if (!t) return new Response('این تسک پیدا نشد.', { status: 404 })
   const f = new URL(req.url).searchParams.get('f') as keyof typeof TYPES
   if (!Object.hasOwn(TYPES, f ?? '')) return new Response('قالب ناشناخته است.', { status: 400 })

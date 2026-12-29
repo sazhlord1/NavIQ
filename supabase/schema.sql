@@ -184,3 +184,6 @@ grant usage, select on all sequences in schema public to service_role;
 grant execute on function public.record_submission(uuid, int) to service_role;
 
 notify pgrst, 'reload schema';
+-- نسخه ۳: چند نفر می‌توانند یک کارت را ویرایش کنند؛ rev نمی‌گذارد یکی ندانسته تغییر دیگری را پاک کند. اجرای دوباره‌اش بی‌خطر است.
+alter table public.tasks add column if not exists rev text;
+notify pgrst, 'reload schema';
