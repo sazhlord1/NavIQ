@@ -46,6 +46,7 @@ Next.js + Supabase (دیتابیس، ورود، فایل) + ربات تلگرا�
 | `src/lib/form.ts` | متن سؤال‌ها، گزینه‌ها، شرط‌ها و اعتبارسنجی |
 | `src/lib/art.ts` | شکل مسکات‌ها و رنگ‌ها |
 | `src/components/Logo.tsx` | جای لوگو |
+| `src/app/globals.css` | رنگ‌ها و ظاهر، هماهنگ با نوواک‌هاب |
 | `src/components/Wizard.tsx` | فرم مرحله‌ای و ذخیره‌ی خودکار |
 | `src/lib/pdf.ts` و `src/lib/export.ts` | خروجی PDF، CSV و JSON |
 | `src/lib/telegram.ts` و `src/app/api/telegram` | ارسال به طراح و دکمه‌های گرید |

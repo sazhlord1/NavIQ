@@ -16,12 +16,13 @@ export default async function Admin() {
   const online = pubs.filter(p => p.last_seen_at && Date.now() - +new Date(p.last_seen_at) < 15 * 60_000)
   return (
     <>
+      <h1>ناشرها</h1>
       <p className="lead"><strong>{fa(pubs.length)}</strong> ناشر دارید، <strong>{fa(online.length)}</strong> نفر همین الان در پنل است. تا امروز <strong>{fa(sent.length)}</strong> بریف برای طراح رفته و <strong>{fa(sent.filter(t => !t.grade).length)}</strong> تا منتظر گرید است.</p>
       {!chat && <div className="note note-bad"><strong>تلگرام طراح هنوز وصل نیست</strong><span>تا وصل نشود، بریف‌ها ثبت می‌شوند ولی به طراح نمی‌رسند.</span><Link className="link" href="/admin/settings">وصل کردن تلگرام</Link></div>}
       <section className="block"><h2>ساختن حساب ناشر</h2><CreateUser url={env.appUrl} /></section>
       <div className="cols">
         <section>
-          <h2>ناشرها</h2>
+          <h2>همه حساب‌ها</h2>
           {pubs.length ? (
             <div className="scroll"><table className="table"><thead><tr><th>نام</th><th>آخرین حضور</th><th>تسک‌ها</th><th>ارسال‌شده</th><th>موفق</th><th>ناموفق</th></tr></thead>
               <tbody>{pubs.map((p, i) => {

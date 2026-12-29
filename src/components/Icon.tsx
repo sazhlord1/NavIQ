@@ -80,7 +80,7 @@ const PALETTE = ['sun', 'aqua', 'bubble', 'leaf', 'tangerine', 'grape', 'lime', 
 export function OptionIcon({ name, i }: { name: string; i: number }) {
   return (
     <svg className="oicon" viewBox="-2 -2 52 60" aria-hidden="true">
-      <g className="oicon-legs" fill="none" stroke="var(--ink)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M18 42v11h-4M30 42v11h4" /></g>
+      <g className="oicon-legs" fill="none" stroke="var(--limb)" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round"><path d="M18 42v11h-4M30 42v11h4" /></g>
       <path d={ICON_BODIES[(i * 5 + 1) % 6]} fill={COLORS[PALETTE[i % PALETTE.length]]} />
       <g className="glyph" transform="translate(12 12)" dangerouslySetInnerHTML={{ __html: GLYPHS[name] ?? GLYPHS.dots }} />
     </svg>
@@ -89,11 +89,13 @@ export function OptionIcon({ name, i }: { name: string; i: number }) {
 
 /** نشانه‌ی ساده‌ی تک‌رنگ برای دکمه‌ها */
 export function Glyph({ name, size = 20 }: { name: string; size?: number }) {
-  return <svg className="glyph" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" dangerouslySetInnerHTML={{ __html: GLYPHS[name] ?? EXTRA[name] ?? '' }} />
+  return <svg className="glyph" viewBox="0 0 24 24" width={size} height={size} aria-hidden="true" dangerouslySetInnerHTML={{ __html: EXTRA[name] ?? GLYPHS[name] ?? '' }} />
 }
 const EXTRA: Record<string, string> = {
   next: '<path d="m14.500 5-7 7 7 7"/>', prev: '<path d="m9.500 5 7 7-7 7"/>', down: '<path d="m5 9 7 7 7-7"/>',
   download: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', exit: '<path d="M10 4H5v16h5M20 12H9M13 8l-4 4 4 4"/>',
   trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"/>', swap: '<path d="M4 9h15l-4-4M20 15H5l4 4"/>', copy: '<rect x="8" y="8" width="12" height="12" rx="2.500"/><path d="M16 8V4H4v12h4"/>',
+  home: '<path d="m4 11 8-7 8 7v9h-5v-6H9v6H4z"/>', list: '<path d="M11 6h9M11 12h9M11 18h9M4 6l1.500 1.500L8 5M4 12l1.500 1.500L8 11M4 18l1.500 1.500L8 17"/>', users: '<circle cx="9" cy="8" r="3.500"/><path d="M2.500 20c0-8 13-8 13 0M16 5a3.500 3.500 0 0 1 0 6.500M18 14.500c2.500.8 3.500 3 3.500 5.500"/>',
+  history: '<path d="M4 12a8 8 0 1 0 2.500-5.800L4 8.500M4 4v4.500h4.500M12 8v4.500l3 2"/>', chat: '<path d="M4 5h16v11H10l-4 4v-4H4z"/>', panel: '<rect x="4" y="4" width="16" height="16" rx="3"/><path d="M15 4v16"/>',
   send: '<path class="f" d="M3 11.500 21 3l-5 18-4.500-7z"/>',
 }

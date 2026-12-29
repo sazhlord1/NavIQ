@@ -4,7 +4,7 @@ import { GradeBadge, OUTCOME, Timeline } from '@/components/Bits'
 import { DeleteDraft, OutcomePicker, Retry } from '@/components/Forms'
 import { Glyph } from '@/components/Icon'
 import { Summary } from '@/components/Summary'
-import { TopBar } from '@/components/TopBar'
+import { Shell } from '@/components/Shell'
 import { requireUser, taskFor } from '@/lib/auth'
 import { codeOf, listActivity, listFiles, listSubmissions } from '@/lib/db'
 import { fa, faDateTime } from '@/lib/fa'
@@ -19,8 +19,7 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
   const mine = t.owner_id === u.id, title = t.title || 'تسک بدون نام'
   const dirty = t.version > 0 && t.sent_at && +new Date(t.updated_at) - +new Date(t.sent_at) > 1000
   return (
-    <>
-      <TopBar user={u} area={mine ? 'publisher' : 'admin'} />
+    <Shell user={u} area={mine ? 'publisher' : 'admin'}>
       <main className="page page-task">
         <Link className="link crumb" href={mine ? '/tasks' : '/admin/tasks'}><Glyph name="prev" size={16} /> {mine ? 'تسک‌های قبلی' : 'همه تسک‌ها'}</Link>
         <div className="page-head">
@@ -42,6 +41,6 @@ export default async function TaskPage({ params }: { params: Promise<{ id: strin
           <aside><h2>تاریخچه</h2><Timeline items={history} link={false} /></aside>
         </div>
       </main>
-    </>
+    </Shell>
   )
 }

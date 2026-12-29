@@ -24,7 +24,7 @@ export const PDF_SECTIONS: { title: string; mascot: string; color: SectionColor;
 ]
 
 const bidi = bidiFactory()
-const FONT = (w: string) => path.join(process.cwd(), 'src', 'fonts', `Vazirmatn-RD-${w}.ttf`)
+const FONT = (w: string) => path.join(process.cwd(), 'src', 'fonts', `Vazirmatn-${w}.ttf`)
 const INK = COLORS.ink, MUTE = '#6B6B70', LINE = '#E6E6E8'
 const PAGE = { w: 595.28, h: 841.89, m: 52 }
 const TOP = 86, BOTTOM = PAGE.h - 64, RIGHT = PAGE.w - PAGE.m, WIDTH = PAGE.w - PAGE.m * 2

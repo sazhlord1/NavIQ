@@ -4,5 +4,5 @@ import { listTasks } from '@/lib/db'
 export default async function AdminTasks() {
   await requireAdmin()
   const tasks = await listTasks()
-  return <><h1>همه تسک‌ها</h1>{tasks.length ? <TaskList tasks={tasks} admin /> : <p className="muted">هنوز تسکی ساخته نشده است.</p>}</>
+  return <><h1>همه تسک‌ها</h1><TaskList tasks={tasks} admin /></>
 }

@@ -18,9 +18,10 @@ export default async function UserPage({ params }: { params: Promise<{ id: strin
     <>
       <div className="page-head"><div><h1>{p.name}</h1><p className="muted"><bdi dir="ltr">{p.email}</bdi>، عضو از {faDay(p.created_at)}، آخرین حضور: {faAgo(p.last_seen_at)}</p></div>
         {p.role === 'publisher' && <form action={toggleUser.bind(null, id)}><button className="btn btn-line">{p.active ? 'غیرفعال کردن حساب' : 'فعال کردن حساب'}</button></form>}</div>
+      {tasks.length ? <TaskList tasks={tasks} admin /> : <p className="muted">هنوز تسکی نساخته است.</p>}
       <div className="cols">
-        <section><h2>تسک‌ها</h2>{tasks.length ? <TaskList tasks={tasks} admin /> : <p className="muted">هنوز تسکی نساخته است.</p>}</section>
-        <aside>{p.role === 'publisher' && <><h2>رمز عبور</h2><ResetPassword id={id} email={p.email} url={env.appUrl} /></>}<h2>تاریخچه</h2><Timeline items={history} /></aside>
+        <section><h2>تاریخچه</h2><Timeline items={history} /></section>
+        {p.role === 'publisher' && <aside><h2>رمز عبور</h2><ResetPassword id={id} email={p.email} url={env.appUrl} /></aside>}
       </div>
     </>
   )
