@@ -204,7 +204,8 @@ const tg = async (fn: () => Promise<string>): Promise<State> => {
 export async function saveChat(_: State, f: FormData): Promise<State> {
   const a = await requireMain()
   const id = toLatin(field(f, 'chat')).replace(/\s/g, '')
-  if (!/^-?\d{4,20}$/.test(id)) return { error: 'شناسه فقط عدد است و برای گروه‌ها با منفی شروع می‌شود؛ مثل ‎-1001234567890' }
+  if (!id) { await db.setSetting(CHAT_KEY, ''); await db.log(who(a), 'settings', null, { what: 'گروه تلگرام' }); revalidatePath('/admin/settings'); return { ok: 'گروه برداشته شد. تسک‌ها فقط به کسی می‌رسد که به او ارجاع شده.' } }
+  if (!/^-\d{4,20}$/.test(id)) return { error: 'شناسه‌ی گروه با منفی شروع می‌شود؛ مثل ‎-1001234567890. افراد از «وصل کردن تلگرام من» در پنل خودشان وصل می‌شوند.' }
   return tg(async () => {
     await call('sendMessage', { chat_id: id, text: 'NavIQ به این گفتگو وصل شد. بریف‌های تازه اینجا فرستاده می‌شوند.' })
     await db.setSetting(CHAT_KEY, id); await db.log(who(a), 'settings', null, { what: 'مقصد تلگرام' })

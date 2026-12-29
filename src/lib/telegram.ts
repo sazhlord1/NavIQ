@@ -32,7 +32,8 @@ const explain = (d: string) =>
   : /unauthorized/i.test(d) ? 'توکن ربات درست نیست.' : `تلگرام خطا داد: ${d}`
 
 export const CHAT_KEY = 'tg_chat_id'
-export const chatId = () => getSetting(CHAT_KEY)
+/** فقط گروه (شناسه‌ی منفی). چت خصوصی اینجا حساب نمی‌شود، چون تسک فقط باید به کسی برسد که به او ارجاع شده. */
+export const chatId = async () => { const id = await getSetting(CHAT_KEY); return id?.startsWith('-') ? id : '' }
 export const botName = async () => (await call<{ username: string }>('getMe', {})).username
 
 const esc = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')

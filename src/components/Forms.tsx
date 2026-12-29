@@ -99,7 +99,7 @@ export function ResetPassword({ id, email, url }: { id: string; email: string; u
 }
 export function ChatForm({ chat }: { chat: string }) {
   const [v, setV] = useState(chat); const [s, act, busy] = useActionState(saveChat, null)
-  return <form action={act} className="stack"><label className="lab">شناسه گروه یا چت طراح<input className="input input-ltr" dir="ltr" name="chat" value={v} onChange={e => setV(e.target.value)} placeholder="-1001234567890" /></label><Note s={s} /><button className="btn btn-go" disabled={busy}>{busy ? 'در حال بررسی...' : 'ذخیره و ارسال پیام آزمایشی'}</button></form>
+  return <form action={act} className="stack"><label className="lab">شناسه گروه<input className="input input-ltr" dir="ltr" name="chat" value={v} onChange={e => setV(e.target.value)} placeholder="-1001234567890" /></label><Note s={s} /><button className="btn btn-go" disabled={busy}>{busy ? 'در حال بررسی...' : v.trim() ? 'ذخیره و ارسال پیام آزمایشی' : 'بدون گروه ذخیره شود'}</button></form>
 }
 export function ConnectBot({ on }: { on: boolean }) {
   const [s, act, busy] = useActionState(connectBot, null)

@@ -27,7 +27,7 @@ export default async function Settings() {
         <li data-done={!!bot}><h2>ساخت ربات</h2>{bot ? <p>ربات <bdi dir="ltr">@{bot}</bdi> آماده است.</p> : <><p>در تلگرام به <bdi dir="ltr">@BotFather</bdi> پیام <code>/newbot</code> بدهید، توکن را در متغیر <code>TELEGRAM_BOT_TOKEN</code> روی Vercel بگذارید و دوباره Deploy کنید.</p>{error && <p className="msg msg-bad">{error}</p>}</>}</li>
         <li data-done={on}><h2>اتصال ربات به پنل</h2><p>{on ? 'دکمه‌های ربات به پنل وصل‌اند.' : 'با این کار دکمه‌های گرید و وصل‌شدن ادمین‌ها کار می‌کند.'}</p>{bot && <ConnectBot on={on} />}</li>
         {mine}
-        <li data-done={!!chat}><h2>گروه یا چت مشترک طراحی (اختیاری)</h2><p>هر تسکی که ارجاع شود، یک نسخه هم به این گفتگو می‌رود. ربات را عضو گروه کنید و همان‌جا <code dir="ltr">/start{bot && `@${bot}`}</code> بفرستید؛ شناسه‌ای که می‌دهد را اینجا بگذارید.</p><ChatForm chat={chat} /></li>
+        <li data-done={!!chat}><h2>گروه مشترک طراحی (اختیاری)</h2><p>هر تسکی که ارجاع شود، یک نسخه هم به این گروه می‌رود. اگر می‌خواهید فقط به شخص ارجاع‌شده برسد، خالی بگذارید. ربات را عضو گروه کنید و همان‌جا <code dir="ltr">/start{bot && `@${bot}`}</code> بفرستید؛ شناسه‌ای که می‌دهد را اینجا بگذارید.</p><ChatForm chat={chat} /></li>
       </ol>
     </>
   )
