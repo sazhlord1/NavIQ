@@ -5,6 +5,7 @@ import { errorsIn, isVisible, optionsOf, progressOf, QUESTIONS, REQUIRED_IDS, sa
 import { PDF_SECTIONS, toPdf } from '../src/lib/pdf'
 import { MASCOTS } from '../src/lib/art'
 import { SAMPLE } from './sample'
+import { tidy } from '../src/lib/tidy'
 import { completeness } from '../src/lib/complete'
 
 const q = (id: string) => QUESTIONS.find(x => x.id === id)!
@@ -73,4 +74,11 @@ test('گزینه‌های تازه: نوع حمایت، پلتفرم مشخص، 
   assert.equal(isVisible(q('m_support_note'), { m_support: ['cash'] }), false); assert.ok(isVisible(q('m_support_note'), { m_support: ['service'] }))
   assert.ok(isVisible(q('q18_vod'), { q18_platforms: ['vod'] })); assert.deepEqual(sanitize({ q17_market: ['iran', 'anywhere'] }).q17_market, ['anywhere'])
   assert.ok(errorsIn(QUESTIONS, sanitize({ ...SAMPLE, q14_viral: ['other'] })).q14_viral)
+})
+
+test('متن کپی‌شده از PDF: ترتیب و پیوستگی درست می‌شود، متن سالم دست نمی‌خورد', () => {
+  const bad = 'تواند می که است فیلمی قاتل سوپ\nو لوکیشن محدود تعداد با\nبه و شود ساخته اصلی های شخصیت\nقابلیت تولید نظر از دلیل، همین\n. دارد مناسبی کنترل\nو است رستوران اصلی لوکیشن\nهمان در اتفاقات از مهمی بخش\n. دهد می رخ محیط'
+  assert.equal(tidy(bad), 'سوپ قاتل فیلمی است که می تواند با تعداد محدود لوکیشن و شخصیت های اصلی ساخته شود و به همین دلیل، از نظر تولید قابلیت کنترل مناسبی دارد. لوکیشن اصلی رستوران است و بخش مهمی از اتفاقات در همان محیط رخ می دهد.')
+  assert.equal(tidy('این فیلم درباره آشپزی است که در\nرستوران خودش گیر افتاده و باید از\nدست مامورها فرار کند.'), 'این فیلم درباره آشپزی است که در رستوران خودش گیر افتاده و باید از دست مامورها فرار کند.')
+  for (const ok of ['مرحله اول، بازیگران: ۲ میلیارد\nمرحله دوم، فیلم‌برداری: ۳ میلیارد\nمرحله سوم، تدوین: ۱ میلیارد', 'سارا احمدی، بازیگر\nعلی رضایی، مجری', '', ...QUESTIONS.flatMap(x => [x.help, x.placeholder, ...optionsOf(x, {}).flatMap(o => [o.sub, o.places])]).filter(x => x !== undefined)]) assert.equal(tidy(ok), ok)
 })

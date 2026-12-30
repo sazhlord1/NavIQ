@@ -56,7 +56,7 @@ progress::-webkit-progress-bar { background: var(--line); } progress::-webkit-pr
 .input:-webkit-autofill { -webkit-text-fill-color: var(--ink); box-shadow: inset 0 0 0 99px var(--panel); }
 .input-ltr { text-align: left; }
 textarea.input { display: block; resize: vertical; line-height: 1.9; padding-bottom: 32px; }
-.area { position: relative; } .counter { position: absolute; left: 12px; bottom: 7px; font-size: .78rem; color: var(--mute); background: var(--panel); padding-inline: 4px; } .counter-hot { color: var(--red); font-weight: 700; }
+.area { position: relative; } .counter { position: absolute; left: 12px; bottom: 7px; font-size: .78rem; color: var(--mute); background: var(--panel); padding-inline: 4px; } .area + .tidy { margin-top: 8px; } .counter-hot { color: var(--red); font-weight: 700; }
 .select { min-height: 38px; border: 1px solid var(--line); border-radius: 9px; background: var(--panel); padding: 4px 10px; font-weight: 600; color: var(--ink); } .select option { background: var(--panel); }
 .lab { display: grid; gap: 6px; font-weight: 600; color: var(--ink); font-size: .93rem; } .lab .input { font-weight: 400; font-size: 1rem; }
 .pass { position: relative; display: block; } .pass .link { position: absolute; right: 14px; top: 0; bottom: 0; font-size: .85rem; } .pass .input { padding-right: 100px; }

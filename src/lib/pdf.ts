@@ -30,6 +30,10 @@ const BRAND = '#A855C7', INK = COLORS.ink, MUTE = '#6B6B70', LINE = '#E6E6E8'
 const PAGE = { w: 595.28, h: 841.89, m: 52 }
 const TOP = 86, BOTTOM = PAGE.h - 64, RIGHT = PAGE.w - PAGE.m, WIDTH = PAGE.w - PAGE.m * 2
 
+/** رنگ را با سفید (یا سیاه) مخلوط می‌کند */
+const mix = (hex: string, to: number, k: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('')
+const tint = (hex: string, k: number) => mix(hex, 255, k)
+
 type Style = { font: 'r' | 'b' | 'k'; size: number; color?: string; link?: string; ltr?: boolean }
 type Chunk = { text: string; w: number }
 
@@ -117,7 +121,6 @@ class Writer {
   }
   mascot(id: string, color: SectionColor, x: number, y: number, size: number) {
     const m = MASCOTS[id], d = this.doc, c = COLORS[color]
-    const mix = (hex: string, to: number, k: number) => '#' + [1, 3, 5].map(i => Math.round(parseInt(hex.slice(i, i + 2), 16) * (1 - k) + to * k).toString(16).padStart(2, '0')).join('')
     const fills = { body: c, shade: mix(c, 0, .14), light: mix(c, 255, .72), ink: INK, white: '#FFFFFF' }
     d.save().translate(x, y).scale(size / 200)
     d.lineWidth(9).lineCap('round').lineJoin('round').strokeColor(INK)
@@ -170,45 +173,63 @@ export async function toPdf(b: Brief): Promise<Buffer> {
     w.y = max + 12
   }
 
-  /* ---- بخش‌ها ---- */
-  const head = (t: string, mascot: string, color: SectionColor) => {
-    w.need(130); if (w.y > TOP) w.y += 14
-    w.mascot(mascot, color, RIGHT - 46, w.y - 6, 50)
-    w.line(t, RIGHT - 60, w.y + 6, { font: 'k', size: 16 }); w.y += 54
-  }
-  const field = (label: string, value: string) => {
-    const L: Style = { font: 'r', size: 9.5, color: MUTE }, V: Style = { font: 'r', size: 11.5 }
-    w.need(w.wrap(label, L, WIDTH).length * w.lh(L) + w.lh(V) * Math.min(2, w.wrap(value, V, WIDTH).length))
-    w.text(label, L)
-    for (const part of value.split('\n')) {
+  /* ---- بخش‌ها: هر کدام در کادری به رنگ کم‌رنگِ آیکون خودش ---- */
+  const L: Style = { font: 'r', size: 9.5, color: '#5E5E64' }, V: Style = { font: 'r', size: 11.5 }, NONE: Style = { ...V, color: '#8A8A90' }
+  const PAD = 18, INNER = WIDTH - PAD * 2, HEAD = 56, GAP = 16
+  type Row = { text: string; s: Style; h: number; gap?: number; label?: boolean }
+  const rowsOf = (t: string, s: Style, o: Partial<Row> = {}): Row[] => w.wrap(t, s, INNER).map(text => ({ text, s, h: w.lh(s), ...o }))
+  const field = (label: string, value: string | null): Row[] => {
+    const out = rowsOf(label, L, { label: true })
+    if (!value) out.push(...rowsOf('ثبت نشده', NONE))
+    else for (const part of value.split('\n')) {
       const url = /^(https?:\/\/|www\.)\S+$/i.test(part.trim()) || /^[\w-]+(\.[\w-]+)+\/\S*$/.test(part.trim()) ? safeUrl(part) : null
-      w.text(part, url ? { ...V, size: 10.5, color: '#1F55D6', link: url, ltr: true } : V)
+      out.push(...rowsOf(part, url ? { ...V, size: 10.5, color: '#1F55D6', link: url, ltr: true } : V))
     }
-    w.y += 9
+    out[out.length - 1].gap = 11
+    return out
+  }
+  const box = (title: string, mascot: string, color: SectionColor, rows: Row[]) => {
+    const tall = (r: Row[]) => r.reduce((n, x, k) => n + x.h + (k < r.length - 1 ? x.gap ?? 0 : 0), 0)
+    const whole = HEAD + tall(rows) + PAD
+    // بخش کوتاه نصفه نمی‌شود؛ بخش بلند از جایی می‌شکند که دست‌کم چند سطرش کنار عنوان بماند
+    if (w.y + whole > BOTTOM && (whole <= BOTTOM - TOP ? w.y > TOP && (whole < 300 || w.y > PAGE.h * .55) : w.y > PAGE.h * .6)) w.page()
+    let rest = rows, first = true
+    do {
+      const room = BOTTOM - w.y - HEAD - PAD
+      let n = 0, h = 0
+      while (n < rest.length && h + rest[n].h <= room) { h += rest[n].h + (rest[n].gap ?? 0); n++ }
+      if (n < rest.length) while (n > 1 && rest[n - 1].label) n--
+      if (!n) { if (w.y > TOP) { w.page(); continue } n = 1 }
+      const part = rest.slice(0, n), y0 = w.y, H = HEAD + tall(part) + PAD
+      d.roundedRect(PAGE.m, y0, WIDTH, H, 14).lineWidth(1).fillAndStroke(tint(COLORS[color], .87), tint(COLORS[color], .58))
+      w.mascot(mascot, color, RIGHT - PAD - 38, y0 + 9, 42)
+      w.line(first ? title : `${title} (ادامه)`, RIGHT - PAD - 50, y0 + 17, { font: 'k', size: 14 })
+      w.y = y0 + HEAD
+      part.forEach((x, k) => { w.line(x.text, RIGHT - PAD, w.y, x.s); w.y += x.h + (k < part.length - 1 ? x.gap ?? 0 : 0) })
+      w.y = y0 + H + GAP
+      rest = rest.slice(n); first = false
+      if (rest.length) w.page()
+    } while (rest.length)
   }
   w.page()
   for (const s of PDF_SECTIONS) {
     const rows = s.ids.map(id => byId.get(id)!).filter(q => isVisible(q, b.answers)).map(q => ({ label: labelOf(q, b.answers), value: answerText(q, b.answers), required: q.required }))
       .filter(r => r.value || r.required)
     if ((s.mascot === 'extra' || s.ids[0] === 'z_priority') && !rows.length) continue
-    head(s.title, s.mascot, s.color)
-    if (!rows.length) { w.text('ثبت نشده', { font: 'r', size: 11.5, color: MUTE }); w.y += 9 }
-    for (const r of rows) field(r.label, r.value ?? 'ثبت نشده')
+    box(s.title, s.mascot, s.color, rows.length ? rows.flatMap(r => field(r.label, r.value)) : rowsOf('ثبت نشده', NONE))
   }
 
   /* ---- فایل‌ها ---- */
-  head('فایل‌ها و لینک‌های مستندات', 'files', 'tangerine')
-  let any = false
+  const docs: Row[] = []
   for (const c of Object.keys(FILE_CATEGORIES) as FileCategory[]) {
     const files = b.files.filter(f => f.category === c), links = (b.answers[linksKey(c)] ?? []) as string[]
     if (!files.length && !links.length) continue
-    any = true; w.need(60)
-    w.text(FILE_CATEGORIES[c].title, { font: 'b', size: 11.5 })
-    for (const f of files) w.text(`${f.name} (${faSize(f.size)})`, { font: 'r', size: 10.5, color: '#1F55D6', link: f.url })
-    for (const l of links) w.text(l, { font: 'r', size: 10.5, color: '#1F55D6', link: l, ltr: true })
-    w.y += 9
+    docs.push(...rowsOf(FILE_CATEGORIES[c].title, { font: 'b', size: 11.5 }, { label: true }))
+    for (const f of files) docs.push(...rowsOf(`${f.name} (${faSize(f.size)})`, { font: 'r', size: 10.5, color: '#1F55D6', link: f.url }))
+    for (const l of links) docs.push(...rowsOf(l, { font: 'r', size: 10.5, color: '#1F55D6', link: l, ltr: true }))
+    docs[docs.length - 1].gap = 11
   }
-  if (!any) w.text('ثبت نشده', { font: 'r', size: 11.5, color: MUTE })
+  box('فایل‌ها و لینک‌های مستندات', 'files', 'tangerine', docs.length ? docs : rowsOf('ثبت نشده', NONE))
 
   /* ---- سرصفحه و شماره صفحه ---- */
   const { count } = d.bufferedPageRange()

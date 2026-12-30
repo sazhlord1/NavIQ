@@ -2,6 +2,7 @@
 import { useId, useMemo, useState } from 'react'
 import { isVisible, labelOf, MAX_WORKS, optionsOf, otherKey, TEXTAREA_MAX, UNITS, type Answers, type Approx, type Dates, type Money, type Question, type Value, type Work } from '@/lib/form'
 import { fa, faDate, faMoney, jParse, jStr, monthLength, MONTHS, MONTH_PARTS, SEASONS, toLatin, today, weekday, type JDate } from '@/lib/fa'
+import { tidy } from '@/lib/tidy'
 import { BrandIcon, Glyph, OptionIcon } from './Icon'
 import { Uploader, type UFile } from './Uploader'
 
@@ -56,11 +57,25 @@ export function Field({ q, ctx }: { q: Question; ctx: FieldCtx }) {
 }
 
 function Area({ value, onChange, rows = 4, ...p }: { value: string; onChange: (v: string) => void; rows?: number } & Omit<React.TextareaHTMLAttributes<HTMLTextAreaElement>, 'onChange' | 'value'>) {
+  // متن کپی‌شده از PDF: ترتیب کلمه‌ها و سطرها همان لحظه درست می‌شود و متن اولیه یک کلیک فاصله دارد
+  const [was, setWas] = useState<string | null>(null), [keep, setKeep] = useState(false)
+  const messy = !was && !keep && tidy(value) !== value
+  const paste = (e: React.ClipboardEvent<HTMLTextAreaElement>) => {
+    const raw = e.clipboardData.getData('text/plain'), neat = tidy(raw)
+    if (neat === raw) return
+    e.preventDefault()
+    const { selectionStart: a, selectionEnd: b } = e.currentTarget, put = (t: string) => (value.slice(0, a) + t + value.slice(b)).slice(0, TEXTAREA_MAX)
+    setWas(put(raw)); setKeep(false); onChange(put(neat))
+  }
   return (
+    <>
     <div className="area">
-      <textarea {...p} className="input" rows={rows} maxLength={TEXTAREA_MAX} value={value} dir={dirOf(value)} onChange={e => onChange(e.target.value)} />
+      <textarea {...p} className="input" rows={rows} maxLength={TEXTAREA_MAX} value={value} dir={dirOf(value)} onPaste={paste} onChange={e => { setWas(null); if (!e.target.value) setKeep(false); onChange(e.target.value) }} />
       <span className={`counter ${value.length > TEXTAREA_MAX - 100 ? 'counter-hot' : ''}`}>{fa(value.length)} / {fa(TEXTAREA_MAX)}</span>
     </div>
+    {was !== null && <p className="q-help tidy" role="status">این متن از PDF کپی شده بود و ترتیب کلمه‌هایش به هم ریخته بود؛ مرتبش کردیم. یک بار بخوانیدش. <button type="button" className="link" onClick={() => { onChange(was); setWas(null); setKeep(true) }}>متن اولیه را برگردان</button></p>}
+    {messy && <p className="q-help tidy">ترتیب کلمه‌ها یا سطرهای این متن به‌هم‌ریخته به نظر می‌رسد. <button type="button" className="link" onClick={() => { setWas(value); onChange(tidy(value)) }}>مرتبش کن</button></p>}
+    </>
   )
 }
 

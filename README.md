@@ -70,6 +70,7 @@ Next.js + Supabase (دیتابیس، ورود، فایل) + ربات تلگرا�
 | `public/logo-motion-*.svg` و `src/components/Logo.tsx` | لوگوی متحرک؛ هر ۳۰ ثانیه یک بار، ۱۰ ثانیه حرکت می‌کند |
 | `public/brands` | نشان پلتفرم‌ها |
 | `src/lib/complete.ts` | محاسبه‌ی درصد تکمیل |
+| `src/lib/tidy.ts` | مرتب کردن متنی که از PDF کپی شده |
 | `src/lib/deliver.ts` | چه کسی چه زمانی پیام تلگرام می‌گیرد |
 | `src/app/globals.css` | رنگ‌ها و ظاهر، بنفش برای ناشر، سبزآبی برای ادمین |
 | `src/components/Wizard.tsx` | فرم مرحله‌ای و ذخیره‌ی خودکار |
