@@ -17,7 +17,7 @@ function filled(q: Question, a: Answers, files: { category: FileCategory }[]): 0
   if (q.type === 'files') return files.some(f => f.category === q.category) || (a[linksKey(q.category!)] as string[] | undefined)?.length ? 1 : 0
   if (q.type === 'dates') return ([(v as Dates)?.production, (v as Dates)?.release].filter(d => d && d.mode !== 'unknown').length / 2) as 0 | 0.5 | 1
   const text = answerText(q, a)
-  if (!text || v === 'unknown' || (Array.isArray(v) && (v as unknown[]).includes('unknown'))) return 0
+  if (!text || v === 'unknown' || (Array.isArray(v) && (v as unknown[]).every(x => x === 'unknown'))) return 0
   return ENOUGH[q.id] && words(text) < ENOUGH[q.id] ? 0.5 : 1
 }
 

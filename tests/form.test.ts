@@ -69,7 +69,7 @@ test('اهمیت پروژه فقط با اجازه: سؤال، خطا، CSV و P
   assert.equal(visibleScreens(yes).at(-1)!.screen.id, 'priority'); assert.ok(toCsv(brief(yes)).toString().includes('خیلی زیاد (A)')); assert.ok(errorsIn(QUESTIONS, sanitize({ ...SAMPLE, can_rank: 'yes' })).z_priority)
   assert.equal(completeness(yes, []).percent, completeness(no, []).percent)
 })
-test('جایگاه‌های اسپانسری سقف ندارند', () => { const all = optionsOf(q('q22_creative'), {}).filter(o => !o.exclusive).map(o => o.id); assert.deepEqual(sanitize({ q22_creative: all }).q22_creative, all) })
+test('جایگاه‌های اسپانسری سقف ندارند', () => { const all = optionsOf(q('q22_creative'), {}).map(o => o.id); assert.equal(all.length, 6); assert.deepEqual(sanitize({ q22_creative: all }).q22_creative, all) })
 test('گزینه‌های تازه: نوع حمایت، پلتفرم مشخص، بازار بدون جغرافیا', () => {
   assert.equal(isVisible(q('m_support_note'), { m_support: ['cash'] }), false); assert.ok(isVisible(q('m_support_note'), { m_support: ['service'] }))
   assert.ok(isVisible(q('q18_vod'), { q18_platforms: ['vod'] })); assert.deepEqual(sanitize({ q17_market: ['iran', 'anywhere'] }).q17_market, ['anywhere'])
@@ -81,4 +81,10 @@ test('متن کپی‌شده از PDF: ترتیب و پیوستگی درست م�
   assert.equal(tidy(bad), 'سوپ قاتل فیلمی است که می تواند با تعداد محدود لوکیشن و شخصیت های اصلی ساخته شود و به همین دلیل، از نظر تولید قابلیت کنترل مناسبی دارد. لوکیشن اصلی رستوران است و بخش مهمی از اتفاقات در همان محیط رخ می دهد.')
   assert.equal(tidy('این فیلم درباره آشپزی است که در\nرستوران خودش گیر افتاده و باید از\nدست مامورها فرار کند.'), 'این فیلم درباره آشپزی است که در رستوران خودش گیر افتاده و باید از دست مامورها فرار کند.')
   for (const ok of ['مرحله اول، بازیگران: ۲ میلیارد\nمرحله دوم، فیلم‌برداری: ۳ میلیارد\nمرحله سوم، تدوین: ۱ میلیارد', 'سارا احمدی، بازیگر\nعلی رضایی، مجری', '', ...QUESTIONS.flatMap(x => [x.help, x.placeholder, ...optionsOf(x, {}).flatMap(o => [o.sub, o.places])]).filter(x => x !== undefined)]) assert.equal(tidy(ok), ok)
+})
+
+test('«در حال بررسی» از فرم رفته ولی در بریف‌های قبلی می‌ماند؛ باکس پکیج همیشه دیده می‌شود', () => {
+  assert.deepEqual(optionsOf(q('m_need_status'), {}).filter(o => !o.old).map(o => o.id), ['exact', 'estimate', 'unknown'])
+  const old = sanitize({ m_need_status: 'reviewing', m_need: { amount: 5, unit: 'toman' } }); assert.equal(old.m_need_status, 'reviewing'); assert.ok(isVisible(q('m_need'), old))
+  for (const s of [undefined, 'exact', 'estimate', 'unknown']) assert.ok(isVisible(q('m_packages'), s ? { m_need_status: s } : {}))
 })

@@ -23,7 +23,7 @@ export function Field({ q, ctx }: { q: Question; ctx: FieldCtx }) {
     <>
       <span className="q-label">{labelOf(q, a)}{q.required && <span className="star" aria-hidden="true">{'\u00a0'}*</span>}</span>
       <span className={`tag ${q.required ? 'tag-req' : ''}`}>{q.required ? 'اجباری' : 'اختیاری'}</span>
-      {q.pick && <span className="q-count" aria-live="polite">{fa(picked)} از {fa(q.pick)} انتخاب</span>}
+      {q.pick ? <span className="q-count" aria-live="polite">{fa(picked)} از {fa(q.pick)} انتخاب</span> : q.type === 'checkbox' && picked > 1 && <span className="q-count" aria-live="polite">{fa(picked)} انتخاب</span>}
       {q.type === 'radio' && !q.required && v && <button type="button" className="link q-clear" onClick={() => set(q.id, undefined)}>پاک کردن انتخاب</button>}
     </>
   )
@@ -81,8 +81,8 @@ function Area({ value, onChange, rows = 4, ...p }: { value: string; onChange: (v
 
 function Options({ q, ctx, name }: { q: Question; ctx: FieldCtx; name: string }) {
   const { answers: a, set } = ctx
-  const opts = optionsOf(q, a), v = a[q.id]
-  const ids = Array.isArray(v) ? v as string[] : v ? [v as string] : []
+  const v = a[q.id], ids = Array.isArray(v) ? v as string[] : v ? [v as string] : []
+  const opts = optionsOf(q, a).filter(o => !o.old || ids.includes(o.id))
   const long = opts.some(o => o.label.length > 34 || o.places)
   const full = !!q.pick && ids.length >= q.pick
   const toggle = (id: string) => {
@@ -95,7 +95,7 @@ function Options({ q, ctx, name }: { q: Question; ctx: FieldCtx; name: string })
   const otherOn = opts.some(o => o.other && ids.includes(o.id))
   return (
     <>
-      <div className={`opts ${opts.some(o => o.logo) ? 'opts-brand' : ''} ${long ? 'opts-list' : ''} ${opts.length <= 4 && !long ? 'opts-few' : ''}`}>
+      <div className={`opts ${q.type === 'checkbox' && opts.length > 1 ? 'opts-multi' : ''} ${opts.some(o => o.logo) ? 'opts-brand' : ''} ${long ? 'opts-list' : ''} ${opts.length <= 4 && !long ? 'opts-few' : ''}`}>
         {opts.map((o, i) => {
           const on = ids.includes(o.id)
           // گزینه‌های «نامشخص» جای بقیه را می‌گیرند، پس حتی وقتی سقف پر است باز می‌مانند
