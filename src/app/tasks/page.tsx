@@ -5,11 +5,13 @@ import { Shell } from '@/components/Shell'
 import { TaskList } from '@/components/TaskList'
 import { requireUser } from '@/lib/auth'
 import { listTasks } from '@/lib/db'
+import { measureOld } from '@/lib/measure'
 
 export const metadata: Metadata = { title: 'تسک‌های قبلی' }
+export const maxDuration = 60
 
 export default async function Tasks() {
-  const u = await requireUser(), tasks = await listTasks({ owner: u.id })
+  const u = await requireUser(), tasks = await listTasks({ owner: u.id }).then(measureOld)
   return (
     <Shell user={u} area="publisher">
       <main className="page">

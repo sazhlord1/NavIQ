@@ -1,9 +1,8 @@
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { canManage } from '@/lib/auth'
-import { getTask, linkTelegram, log, profileByTelegram, type Grade } from '@/lib/db'
+import { getTask, linkTelegram, log, profileByTelegram } from '@/lib/db'
 import { webhookSecret } from '@/lib/env'
-import { setGrade } from '@/lib/grade'
-import { call, GRADES } from '@/lib/telegram'
+import { call, refreshMessages } from '@/lib/telegram'
 
 export const maxDuration = 60
 type User = { id: number; first_name?: string; last_name?: string; username?: string }
@@ -13,7 +12,7 @@ type Update = {
 }
 const hash = (s: string) => createHash('sha256').update(s).digest()
 
-/** وبهوک ربات: /start تلگرام ادمین را وصل می‌کند یا شناسه‌ی گروه را می‌دهد؛ دکمه‌ها گرید را عوض می‌کنند. */
+/** وبهوک ربات: /start تلگرام ادمین را وصل می‌کند یا شناسه‌ی گروه را می‌دهد. */
 export async function POST(req: Request) {
   const given = req.headers.get('x-telegram-bot-api-secret-token') ?? ''
   if (!webhookSecret || !timingSafeEqual(hash(given), hash(webhookSecret))) return new Response(null, { status: 401 })
@@ -21,7 +20,7 @@ export async function POST(req: Request) {
   // خطا هم ۲۰۰ می‌گیرد؛ وگرنه تلگرام همان پیام را بارها می‌فرستد
   try {
     if (u.message) await message(u.message)
-    if (u.callback_query) await grade(u.callback_query)
+    if (u.callback_query) await oldButton(u.callback_query)
   } catch (e) { console.error('webhook', e) }
   return Response.json({ ok: true })
 }
@@ -40,14 +39,9 @@ async function message(m: NonNullable<Update['message']>) {
   await say(`شناسه این گفتگو:\n<code>${m.chat.id}</code>\n\nاگر این گروه طراحی است، آن را در NavIQ، بخش تلگرام وارد کنید.`)
 }
 
-async function grade(q: NonNullable<Update['callback_query']>) {
-  const answer = (text: string, alert = false) => call('answerCallbackQuery', { callback_query_id: q.id, text, show_alert: alert })
-  const [, id, g] = /^g:([0-9a-f-]{36}):([ABC])$/.exec(q.data ?? '') ?? []
-  const t = id ? await getTask(id) : null
-  if (!t || !t.version) return answer('این تسک پیدا نشد.', true)
-  const p = await profileByTelegram(String(q.from.id))
-  if (!p?.active || !canManage(p, t)) return answer('فقط ادمینی که این تسک به او ارجاع شده می‌تواند گرید را عوض کند. اول تلگرامتان را از پنل NavIQ وصل کنید.', true)
-  if (t.grade === g && t.graded_by) return answer(`گرید ${g} از قبل ثبت شده است.`)
-  await answer(`گرید ${g} ثبت شد: ${GRADES[g as Grade]}`)
-  await setGrade(t, g as Grade, { id: p.id, label: p.name || p.email })
+/** پیام‌های قدیمی هنوز دکمه‌ی گرید دارند؛ با زدنش پیام به شکل تازه درمی‌آید. */
+async function oldButton(q: NonNullable<Update['callback_query']>) {
+  await call('answerCallbackQuery', { callback_query_id: q.id, text: 'گرید از تلگرام برداشته شده است. اهمیت پروژه را ناشر در فرم مشخص می‌کند.', show_alert: true })
+  const [, id] = /^g:([0-9a-f-]{36}):/.exec(q.data ?? '') ?? [], t = id ? await getTask(id) : null, p = await profileByTelegram(String(q.from.id))
+  if (t?.version && p?.active && canManage(p, t)) await refreshMessages(t)
 }

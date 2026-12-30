@@ -4,6 +4,7 @@ import { cookies } from 'next/headers'
 import { redirect } from 'next/navigation'
 import { createServerClient } from '@supabase/ssr'
 import { env, missingEnv } from './env'
+import { sanitize, type Answers } from './form'
 import { getProfile, getTask, insertProfile, touch, type Profile, type Task } from './db'
 
 /** کلاینت ورود، فقط روی سرور؛ نشست در کوکی نگه داشته می‌شود. مرورگر هیچ‌وقت مستقیم به Supabase Auth وصل نمی‌شود. */
@@ -50,3 +51,8 @@ export async function taskFor(user: Profile, id: string, mode: 'open' | 'own'): 
   const t = await getTask(id)
   return t && (t.owner_id === user.id || (mode === 'open' && canManage(user, t))) ? t : null
 }
+
+/** چه کسی درجه‌ی اهمیت بریف خودش را مشخص می‌کند: ادمین اصلی، و هر کس که ادمین اصلی برایش روشن کرده باشد. */
+export const mayRank = (p?: Pick<Profile, 'role' | 'email' | 'can_rank'> | null) => !!p && (p.can_rank || isMain(p))
+/** پاسخ‌های مجاز یک تسک. اجازه‌ی تعیین اهمیت همیشه از صاحب تسک خوانده می‌شود، نه از چیزی که مرورگر فرستاده. */
+export const answersOf = (t: Task, raw: unknown = t.answers): Answers => sanitize({ ...(raw && typeof raw === 'object' ? raw : {}), can_rank: mayRank(t.owner) ? 'yes' : '' })

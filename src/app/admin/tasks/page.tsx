@@ -3,7 +3,7 @@ import { MarkRead } from '@/components/Admin'
 import { TaskList } from '@/components/TaskList'
 import { isMain, requireAdmin } from '@/lib/auth'
 import { listAdmins, listTasks, unreadNotes, type NoteKind } from '@/lib/db'
-import { gradeOld } from '@/lib/grade'
+import { measureOld } from '@/lib/measure'
 import { fa, faAgo } from '@/lib/fa'
 
 export const maxDuration = 60
@@ -11,10 +11,10 @@ const SAY: Record<NoteKind, string> = { new_task: 'درخواست تازه، م�
 
 export default async function AdminTasks() {
   const u = await requireAdmin(), main = isMain(u)
-  const [tasks, notes, admins] = await Promise.all([listTasks(main ? {} : { assignee: u.id }).then(gradeOld), unreadNotes(u.id), main ? listAdmins() : []])
+  const [tasks, notes, admins] = await Promise.all([listTasks(main ? {} : { assignee: u.id }).then(measureOld), unreadNotes(u.id), main ? listAdmins() : []])
   return (
     <>
-      <h1>{main ? 'همه تسک‌ها' : 'تسک‌های من'}</h1>
+      <div><h1>{main ? 'همه تسک‌ها' : 'تسک‌های من'}</h1><p className="muted">کارت را بگیرید و در ستون دیگر رها کنید، یا وضعیت را از منوی پایین کارت عوض کنید.</p></div>
       {notes.length > 0 && (
         <section className="inbox" aria-label="اعلان‌ها">
           <header><h2>{fa(notes.length)} اعلان تازه</h2><MarkRead /></header>

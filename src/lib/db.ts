@@ -2,28 +2,31 @@ import 'server-only'
 import { randomBytes, randomUUID } from 'node:crypto'
 import { createClient, type SupabaseClient } from '@supabase/supabase-js'
 import { env } from './env'
-import type { Grade, Score } from './grading'
-import { FILE_CATEGORIES, MAX_FILE_BYTES, type Answers, type FileCategory } from './form'
+import type { Completeness } from './complete'
+import type { Status } from './status'
+import { FILE_CATEGORIES, MAX_FILE_BYTES, type Answers, type FileCategory, type Priority } from './form'
 
 /**
  * تنها جایی که با دیتابیس و فضای فایل حرف می‌زند. برای رفتن به سرور یا دیتابیس دیگر، همین فایل و auth.ts عوض می‌شود.
  * این توابع با service role کار می‌کنند و مالکیت را بررسی نمی‌کنند؛ صداکننده باید قبلش از auth.ts اجازه بگیرد.
  */
-export type Profile = { id: string; email: string; name: string; role: 'admin' | 'publisher'; active: boolean; created_at: string; last_seen_at: string | null; telegram_id: string | null; telegram_name: string | null; tg_link_token: string | null }
-export type { Grade }
+export type Profile = { id: string; email: string; name: string; role: 'admin' | 'publisher'; active: boolean; created_at: string; last_seen_at: string | null; telegram_id: string | null; telegram_name: string | null; tg_link_token: string | null; can_rank: boolean }
 export type Assignee = { admin_id: string; admin: { name: string; email: string; telegram_id: string | null } | null }
 export type Outcome = 'open' | 'success' | 'fail'
 export type Task = {
   id: string; num: number; owner_id: string; title: string; content_type: string | null; deadline: string | null
   answers: Answers; screen: string | null; version: number; sent_at: string | null
   delivery: 'pending' | 'ok' | 'failed' | null; delivery_error: string | null; tg_chat_id: string | null; tg_message_id: number | null
-  outcome: Outcome; grade: Grade | null; graded_by: string | null; graded_at: string | null
-  score: number | null; score_detail: Score | null; auto_grade: Grade | null
-  rev: string | null; created_at: string; updated_at: string; owner?: { name: string; email: string } | null; assignees?: Assignee[]
+  status: Status; outcome: Outcome
+  /** درجه‌ی اهمیت آخرین نسخه‌ی ارسال‌شده */
+  priority: Priority | null
+  /** درصد تکمیل اطلاعات */
+  score: number | null; score_detail: Completeness | null
+  rev: string | null; created_at: string; updated_at: string; owner?: Pick<Profile, 'name' | 'email' | 'role' | 'can_rank'> | null; assignees?: Assignee[]
 }
 export type FileRow = { id: string; task_id: string; category: FileCategory; name: string; mime: string; size: number; path: string; ready: boolean; download_token: string; created_at: string }
 export type Action =
-  | 'login' | 'task_created' | 'task_sent' | 'task_resent' | 'delivery_failed' | 'outcome' | 'grade' | 'draft_deleted' | 'task_deleted'
+  | 'login' | 'task_created' | 'task_sent' | 'task_resent' | 'delivery_failed' | 'outcome' | 'status' | 'measured' | 'rank_on' | 'rank_off' | 'grade' | 'draft_deleted' | 'task_deleted'
   | 'auto_grade' | 'assigned' | 'unassigned' | 'signup' | 'admin_added' | 'admin_removed' | 'telegram_linked'
   | 'user_created' | 'user_enabled' | 'user_disabled' | 'password_reset' | 'settings'
 export type Activity = { id: number; actor_id: string | null; actor_label: string; task_id: string | null; action: Action; detail: Record<string, string>; created_at: string; task?: { num: number; title: string } | null }
@@ -89,7 +92,7 @@ export async function linkTelegram(token: string, tgId: string, name: string): P
 
 /* ---------- تسک‌ها ---------- */
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-const WITH_OWNER = '*, owner:profiles!tasks_owner_id_fkey(name,email), assignees:task_assignees(admin_id, admin:profiles(name,email,telegram_id))'
+const WITH_OWNER = '*, owner:profiles!tasks_owner_id_fkey(name,email,role,can_rank), assignees:task_assignees(admin_id, admin:profiles(name,email,telegram_id))'
 export const getTask = async (id: string) => uuid.test(id)
   ? must(await admin().from('tasks').select(WITH_OWNER).eq('id', id).maybeSingle()) as Task | null : null
 /** by: تسک‌های یک ناشر، یا تسک‌های ارجاع‌شده به یک ادمین؛ بدون آن همه‌ی تسک‌ها. */

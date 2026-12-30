@@ -3,14 +3,14 @@ import { revalidatePath } from 'next/cache'
 import { redirect } from 'next/navigation'
 import { createHash } from 'node:crypto'
 import { headers } from 'next/headers'
-import { canManage, isMain, profileFor, requireAdmin, requireMain, requireUser, session, taskFor } from '@/lib/auth'
+import { answersOf, canManage, isMain, profileFor, requireAdmin, requireMain, requireUser, session, taskFor } from '@/lib/auth'
 import * as db from '@/lib/db'
 import { deliver } from '@/lib/deliver'
 import { env, missingEnv, webhookSecret } from '@/lib/env'
-import { errorsIn, QUESTIONS, sanitize } from '@/lib/form'
+import { errorsIn, QUESTIONS } from '@/lib/form'
 import { toLatin } from '@/lib/fa'
-import { gradeTask, setGrade } from '@/lib/grade'
-import type { Grade } from '@/lib/grading'
+import { measure } from '@/lib/measure'
+import { STATUS, type Status } from '@/lib/status'
 import { botName, markDeleted, call, CHAT_KEY, refreshMessages, TelegramError } from '@/lib/telegram'
 
 export type State = { ok?: string; error?: string } | null
@@ -67,18 +67,20 @@ export async function newTask() {
 }
 
 export type SubmitResult = { status: 'sent' } | { status: 'invalid'; ids: string[] } | { status: 'error'; error: string }
-/** ثبت نسخه، گرید خودکار و خبر به ادمین اصلی. ارسال برای طراح بعد از ارجاع انجام می‌شود. */
+/** ثبت نسخه، درصد تکمیل و خبر به ادمین اصلی. ارسال برای طراح بعد از ارجاع انجام می‌شود. */
 export async function submitTask(id: string): Promise<SubmitResult> {
   const u = await requireUser(), t = await taskFor(u, id, 'open')
   if (!t) return { status: 'error', error: 'این تسک پیدا نشد.' }
-  const ids = Object.keys(errorsIn(QUESTIONS, sanitize(t.answers)))
+  const a = answersOf(t), ids = Object.keys(errorsIn(QUESTIONS, a))
   if (ids.length) return { status: 'invalid', ids }
+  // اگر اجازه‌ی تعیین اهمیت از آخرین ذخیره تا حالا عوض شده باشد، نسخه با اجازه‌ی فعلی ثبت می‌شود
+  if (a.can_rank !== t.answers.can_rank) await db.patchTask(id, { answers: a })
   const v = await db.recordSubmission(id, t.version)
   if (!v) return { status: 'error', error: 'این فرم همین الان ارسال شده است. صفحه را تازه کنید.' }
   await db.log(who(u), v > 1 ? 'task_resent' : 'task_sent', id, { version: String(v) })
   // نسخه ثبت شده است؛ از اینجا به بعد هیچ خطایی نباید به ناشر بگوید فرم نرسیده
   try {
-    await gradeTask(id)
+    await measure(id)
     const main = await db.mainAdmin(), team = (t.assignees ?? []).map(x => x.admin_id)
     await db.notify([...(main ? [main.id] : []), ...team].filter(x => x !== u.id), v > 1 ? 'resent' : 'new_task', id)
     await deliver(id, who(u))
@@ -96,7 +98,7 @@ export async function retryDelivery(id: string): Promise<State> {
 const OUTCOMES: db.Outcome[] = ['open', 'success', 'fail']
 export async function setOutcome(id: string, outcome: db.Outcome): Promise<State> {
   const u = await requireUser(), t = await taskFor(u, id, 'own')
-  if (!t || !t.version || !OUTCOMES.includes(outcome)) return { error: 'وضعیت ثبت نشد.' }
+  if (!t || !t.version || t.status !== 'done' || !OUTCOMES.includes(outcome)) return { error: 'وضعیت ثبت نشد.' }
   if (t.outcome !== outcome) { await db.patchTask(id, { outcome }); await db.log(who(u), 'outcome', id, { outcome }) }
   revalidatePath('/tasks'); revalidatePath(`/tasks/${id}`)
   return { ok: 'ثبت شد.' }
@@ -120,11 +122,20 @@ export async function cancelForm(id: string, seen: string[]): Promise<State> {
 }
 
 /* ---------- ادمین‌ها ---------- */
-export async function changeGrade(id: string, grade: Grade): Promise<State> {
+/** جابه‌جایی کارت بین ستون‌ها؛ ادمین اصلی همه‌ی کارت‌ها، ادمین دیگر فقط کارت‌های خودش. */
+export async function moveCard(id: string, status: Status): Promise<State> {
   const u = await requireAdmin(), t = await db.getTask(id)
-  if (!t || !t.version || !canManage(u, t) || !['A', 'B', 'C'].includes(grade)) return { error: 'گرید ثبت نشد.' }
-  await setGrade(t, grade, who(u))
-  revalidatePath('/admin/tasks'); revalidatePath(`/tasks/${id}`)
+  if (!t || !t.version || !canManage(u, t) || !Object.hasOwn(STATUS, status)) return { error: 'این کارت جابه‌جا نشد. صفحه را تازه کنید.' }
+  if (t.status !== status) { await db.patchTask(id, { status }); await db.log(who(u), 'status', id, { from: t.status, to: status }) }
+  revalidatePath('/admin/tasks'); revalidatePath('/tasks'); revalidatePath(`/tasks/${id}`)
+  return { ok: 'ثبت شد.' }
+}
+/** اجازه‌ی تعیین درجه‌ی اهمیت در انتهای فرم */
+export async function setCanRank(id: string, on: boolean): Promise<State> {
+  const u = await requireMain(), p = await db.getProfile(id)
+  if (!p || isMain(p)) return { error: 'این حساب پیدا نشد.' }
+  if (p.can_rank !== on) { await db.patchProfile(id, { can_rank: on }); await db.log(who(u), on ? 'rank_on' : 'rank_off', null, { user: p.name || p.email }) }
+  revalidatePath('/admin', 'layout')
   return { ok: 'ثبت شد.' }
 }
 /** فقط ادمین اصلی: حذف کامل کارت با فایل‌ها و نسخه‌هایش. زیر پیام‌های قبلی تلگرام هم نوشته می‌شود که حذف شده. */

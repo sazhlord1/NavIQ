@@ -37,7 +37,7 @@ export function SignupForm() {
   )
 }
 
-const LABEL: Record<Outcome, string> = { open: 'در جریان', success: 'موفق', fail: 'ناموفق' }
+const LABEL: Record<Outcome, string> = { open: 'ثبت نتیجه', success: 'موفق', fail: 'ناموفق' }
 export function OutcomePicker({ id, value, title }: { id: string; value: Outcome; title: string }) {
   const [v, setV] = useState(value), [busy, go] = useTransition(), [bad, setBad] = useState(false)
   return (

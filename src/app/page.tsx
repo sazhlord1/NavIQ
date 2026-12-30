@@ -27,7 +27,7 @@ export default async function Home() {
           </form>
           <Link href="/tasks" className="door">
             <span className="door-art"><Mascot id="files" color="aqua" size="100%" delay={.6} /></span>
-            <span className="door-text"><strong>تسک‌های قبلی</strong><span>{tasks.length ? `${fa(tasks.length)} تسک دارید. نتیجه و گرید هر کدام اینجاست.` : 'هنوز تسکی ندارید؛ اولی که ساخته شود اینجا می‌آید.'}</span></span>
+            <span className="door-text"><strong>تسک‌های قبلی</strong><span>{tasks.length ? `${fa(tasks.length)} تسک دارید. وضعیت هر کدام اینجاست.` : 'هنوز تسکی ندارید؛ اولی که ساخته شود اینجا می‌آید.'}</span></span>
             <span className="door-go"><Glyph name="next" size={20} /></span>
           </Link>
         </div>

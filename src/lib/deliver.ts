@@ -1,9 +1,10 @@
 import 'server-only'
 import { codeOf, getTask, listFiles, listSent, listSubmissions, log, mainAdmin, patchTask, recordSent, type Task } from './db'
+import { completeness } from './complete'
 import { env } from './env'
 import { fileName, toCsv, type Brief } from './export'
 import { sanitize, type Answers } from './form'
-import { chatId, GRADES, sendBrief, TelegramError } from './telegram'
+import { chatId, sendBrief, TelegramError } from './telegram'
 import { toPdf } from './pdf'
 
 export async function briefOf(t: Task, answers: Answers): Promise<Brief> {
@@ -12,7 +13,7 @@ export async function briefOf(t: Task, answers: Answers): Promise<Brief> {
     code: codeOf(t), projectId: t.id, title: typeof answers.q01_name === 'string' ? answers.q01_name.trim() : t.title, version: t.version,
     owner: t.owner?.name || t.owner?.email || '', createdAt: t.created_at, sentAt: t.sent_at, answers,
     files: files.map(f => ({ category: f.category, name: f.name, size: f.size, url: `${env.appUrl}/d/${f.download_token}` })),
-    grade: t.grade ? { value: t.grade, label: GRADES[t.grade], by: t.graded_by } : null,
+    percent: completeness(answers, files).percent,
   }
 }
 

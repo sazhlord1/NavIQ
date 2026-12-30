@@ -45,10 +45,12 @@ export type Question = {
   options?: Option[] | ((a: Answers) => Option[])
   show?: (a: Answers) => boolean
   category?: FileCategory
+  /** اگر جوابی نداشته باشد کمبود اطلاعات نیست؛ در درصد تکمیل حساب نمی‌شود */
+  extra?: boolean
   /** پیام وقتی جواب خودکار پر شده */
   auto?: (a: Answers) => string | null
 }
-export type Screen = { id: string; title?: string; optional?: boolean; questions: Question[] }
+export type Screen = { id: string; title?: string; /** اگر باشد، عنوان همین صفحه به‌جای عنوان دسته کنار مسکات می‌آید */ intro?: string; optional?: boolean; questions: Question[] }
 export type SectionColor = 'tomato' | 'tangerine' | 'sun' | 'lime' | 'leaf' | 'teal' | 'aqua' | 'cobalt' | 'grape' | 'bubble'
 export type Section = {
   id: string
@@ -83,6 +85,11 @@ const isYT = (a: Answers) => has(a, 'q02_content_type', 'youtube')
 const isSeries = (a: Answers) => has(a, 'q07_structure', 'series')
 const o = (id: string, label: string, icon: string, extra?: Partial<Option>): Option => ({ id, label, icon, ...extra })
 const other = (label = 'سایر') => o('other', label, 'dots', { other: true })
+
+export type Priority = 'A' | 'B' | 'C' | 'D'
+export const PRIORITY: Record<Priority, string> = { A: 'خیلی زیاد', B: 'زیاد', C: 'متوسط', D: 'کم' }
+/** پرچم را فقط سرور می‌گذارد (answersOf در auth.ts)، از روی اجازه‌ای که ادمین به صاحب بریف داده است. */
+const canRank = (a: Answers) => a.can_rank === 'yes'
 
 const PLATFORMS: Option[] = [
   o('tv', 'تلویزیون', 'tv'),
@@ -120,7 +127,7 @@ export const SECTIONS: Section[] = [
           o('licensed', 'حقوق کپی‌رایت یا حق بهره‌برداری به ما واگذار شده است.', 'doc'),
           o('shared', 'مالکیت یا حقوق بهره‌برداری مشترک است.', 'people'),
         ] },
-        { id: 'q04_note', type: 'textarea', label: 'توضیح کوتاه درباره حقوق', show: isYT, placeholder: 'اگر نکته‌ای درباره مالکیت یا انتشار هست، اینجا بنویسید.' },
+        { id: 'q04_note', type: 'textarea', extra: true, label: 'توضیح کوتاه درباره حقوق', show: isYT, placeholder: 'اگر نکته‌ای درباره مالکیت یا انتشار هست، اینجا بنویسید.' },
       ] },
       { id: 'project-2', questions: [
         { id: 'q05_genre', type: 'checkbox', label: 'ژانر یا موضوع اصلی پروژه', required: true, pick: 3, options: [
@@ -139,7 +146,7 @@ export const SECTIONS: Section[] = [
         { id: 'q08_duration', type: 'radio', required: true,
           label: a => isSeries(a) ? 'مدت‌زمان تقریبی هر قسمت' : 'مدت‌زمان کل اثر', options: [
           o('lt30', 'کمتر از ۳۰ دقیقه', 'pie1'), o('30_60', '۳۰ تا ۶۰ دقیقه', 'pie2'),
-          o('60_90', '۶۰ تا ۹۰ دقیقه', 'pie3'), o('gt90', 'بیشتر از ۹۰ دقیقه', 'pie4'),
+          o('60_90', '۶۰ تا ۹۰ دقیقه', 'pie3'), o('gt90', 'بیشتر از ۹۰ دقیقه', 'pie4'), o('unknown', 'نامشخص', 'question'),
         ] },
         { id: 'q09_episodes', type: 'radio', label: 'تعداد قسمت‌ها', required: true, show: isSeries, options: [
           o('1_6', '۱ تا ۶ قسمت', 'grid1'), o('7_12', '۷ تا ۱۲ قسمت', 'grid2'),
@@ -195,6 +202,8 @@ export const SECTIONS: Section[] = [
           o('public', 'عموم مردم', 'people'), o('kids', 'کودکان و نوجوانان', 'balloon'),
           o('adults', 'جوانان و بزرگسالان', 'person'), o('pro', 'مخاطبان تخصصی / حرفه‌ای', 'briefcase'),
         ] },
+        { id: 'q15_note', type: 'textarea', label: 'مخاطب خاص پروژه', extra: true, help: 'اگر مخاطب شما گروه مشخصی است، نامش را بنویسید و چند خط درباره‌اش توضیح بدهید.',
+          placeholder: 'برای مثال: گیمرها. بیشترشان بازی‌های رقابتی آنلاین را دنبال می‌کنند، در یوتیوب و دیسکورد فعال‌اند و به تجهیزات بازی علاقه دارند.' },
         { id: 'q16_age', type: 'checkbox', label: 'محدوده سنی مخاطبان', required: true, pick: 2, options: [
           o('lt18', 'زیر ۱۸ سال', 'age1'), o('18_34', '۱۸ تا ۳۴ سال', 'age2'), o('35_54', '۳۵ تا ۵۴ سال', 'age3'), o('55p', '۵۵ سال به بالا', 'age4'),
         ] },
@@ -227,10 +236,10 @@ export const SECTIONS: Section[] = [
           show: a => Array.isArray(a.q18_platforms) && a.q18_platforms.length > 0,
           options: a => PLATFORMS.filter(p => has(a, 'q18_platforms', p.id)).map(p => ({ ...p, other: false })),
           auto: a => Array.isArray(a.q18_platforms) && a.q18_platforms.length === 1 ? 'چون فقط یک پلتفرم انتخاب کرده‌اید، همان ثبت شد.' : null },
-        { id: 'q20_more', type: 'checkbox', label: 'پلتفرم‌های دیگری که امکان انتشار محتوا در آن‌ها وجود دارد', options: [
+        { id: 'q20_more', type: 'checkbox', extra: true, label: 'پلتفرم‌های دیگری که امکان انتشار محتوا در آن‌ها وجود دارد', options: [
           o('possible', 'امکان انتشار در سایر پلتفرم‌ها، در صورت در اختیار داشتن حق انتشار، وجود دارد.', 'share'),
         ] },
-        { id: 'q20_note', type: 'textarea', label: 'نام یا توضیح پلتفرم‌های دیگر', show: a => has(a, 'q20_more', 'possible'), placeholder: 'نام پلتفرم‌ها یا شرایط انتشار را بنویسید.' },
+        { id: 'q20_note', type: 'textarea', extra: true, label: 'نام یا توضیح پلتفرم‌های دیگر', show: a => has(a, 'q20_more', 'possible'), placeholder: 'نام پلتفرم‌ها یا شرایط انتشار را بنویسید.' },
       ] },
       { id: 'platforms-2', title: 'کانال یا صفحه پروژه', optional: true, questions: [
         { id: 'p_channel_name', type: 'text', label: 'نام کانال یا صفحه مشخص', max: 120 },
@@ -261,8 +270,8 @@ export const SECTIONS: Section[] = [
     intro: 'دست تیم طراحی برای ایده‌پردازی چقدر باز است؟',
     screens: [
       { id: 'sponsorship-1', questions: [
-        { id: 'q22_creative', type: 'checkbox', label: 'چه ظرفیت‌هایی برای اجرای همکاری خلاقانه، کمپین یا محتوای مارکتینگی در کنار این پروژه وجود دارد؟', required: true, pick: 3,
-          help: 'بسترهای نوشته‌شده مثال‌اند؛ امکان اجرا به حقوق انتشار و قرارداد پروژه بستگی دارد.', options: [
+        { id: 'q22_creative', type: 'checkbox', label: 'چه ظرفیت‌هایی برای اجرای همکاری خلاقانه، کمپین یا محتوای مارکتینگی در کنار این پروژه وجود دارد؟', required: true,
+          help: 'هر تعداد که ممکن است انتخاب کنید. بسترهای نوشته‌شده مثال‌اند؛ امکان اجرا به حقوق انتشار و قرارداد پروژه بستگی دارد.', options: [
           o('campaign', 'امکان تولید محتوای اختصاصی یا کمپین مشترک وجود دارد.', 'megaphone', { sub: 'امکان طراحی و تولید محتوای اختصاصی برای برند یا اجرای کمپین مشترک وجود دارد؛ مانند ساخت ویدئوی اختصاصی، قسمت ویژه یا محتوای تبلیغاتی مکمل.', places: 'یوتیوب، اینستاگرام، آپارات، وب‌سایت اختصاصی، تلویزیون و پلتفرم‌های VOD' }),
           o('interactive', 'امکان اجرای فعالیت تعاملی با مخاطبان وجود دارد.', 'hand', { sub: 'امکان مشارکت دادن مخاطبان در فعالیت‌های مرتبط با برند وجود دارد؛ مانند نظرسنجی، مسابقه، چالش، دریافت تجربه و نظر مخاطبان یا تولید محتوای مشارکتی (UGC).', places: 'اینستاگرام (استوری، لایو و کامنت)، یوتیوب (Community و کامنت)، تلگرام، وب‌سایت و پلتفرم‌های تعاملی اختصاصی' }),
           o('in_content', 'امکان استفاده از محصول یا خدمت در جریان محتوا وجود دارد.', 'box', { sub: 'محصول یا خدمت برند می‌تواند به‌صورت طبیعی در روند محتوا استفاده شود؛ مانند استفاده مجری یا شرکت‌کنندگان از محصول، نمایش کاربرد آن یا به‌کارگیری خدمات برند در بخشی از برنامه یا داستان.', places: 'یوتیوب، تلویزیون، VOD، اینستاگرام، آپارات و سایر بسترهای انتشار ویدئو' }),
@@ -272,12 +281,12 @@ export const SECTIONS: Section[] = [
         ] },
       ] },
       { id: 'sponsorship-2', title: 'جزئیات بیشتر اسپانسری', optional: true, questions: [
-        { id: 'q23_notes', type: 'textarea', label: 'توضیحات یا اطلاعات تکمیلی دریافتی درباره اسپانسری',
+        { id: 'q23_notes', type: 'textarea', extra: true, label: 'توضیحات یا اطلاعات تکمیلی دریافتی درباره اسپانسری',
           help: 'اگر صاحب پروژه یا ناشر توضیح، پیشنهاد یا محدودیتی درباره همکاری اسپانسری مطرح کرده است، متن آن را اینجا ثبت کنید. امکان Paste کردن متن مکالمه وجود دارد.',
           placeholder: 'متن توضیحات، پیشنهادها یا نکات مطرح‌شده در گفت‌وگو را وارد کنید...' },
-        { id: 'f_sponsorship_inline', type: 'files', category: 'sponsorship', label: 'فایل یا لینک مرتبط با اسپانسری' },
+        { id: 'f_sponsorship_inline', type: 'files', extra: true, category: 'sponsorship', label: 'فایل یا لینک مرتبط با اسپانسری' },
         { id: 's_limits', type: 'textarea', label: 'آیا محدودیت تبلیغاتی یا دسته‌بندی برند خاصی وجود دارد؟', placeholder: 'برای مثال: تبلیغ برندهای خوراکی ممکن نیست.' },
-        { id: 's_campaign', type: 'textarea', label: 'آیا امکان کمپین یا فعالیت تعاملی وجود دارد؟', show: a => !has(a, 'q22_creative', 'interactive') && !has(a, 'q22_creative', 'campaign'), placeholder: 'اگر ایده یا شرایطی در ذهن دارید، کوتاه بنویسید.' },
+        { id: 's_campaign', type: 'textarea', extra: true, label: 'آیا امکان کمپین یا فعالیت تعاملی وجود دارد؟', show: a => !has(a, 'q22_creative', 'interactive') && !has(a, 'q22_creative', 'campaign'), placeholder: 'اگر ایده یا شرایطی در ذهن دارید، کوتاه بنویسید.' },
       ] },
     ],
   },
@@ -289,7 +298,9 @@ export const SECTIONS: Section[] = [
         { id: 'm_need_status', type: 'radio', label: 'وضعیت مبلغ موردنیاز', options: [
           o('exact', 'مبلغ دقیق مشخص است', 'target'), o('estimate', 'تخمینی است', 'approx'), o('reviewing', 'در حال بررسی است', 'hourglass'), o('unknown', 'نامشخص است', 'question'),
         ] },
-        { id: 'm_need', type: 'money', label: 'مبلغ موردنیاز پروژه', show: a => !!a.m_need_status && a.m_need_status !== 'unknown', help: 'یک عدد بنویسید، نه بازه.' },
+        { id: 'm_need', type: 'money', label: 'مبلغ موردنیاز پروژه', show: a => !!a.m_need_status && a.m_need_status !== 'unknown', help: 'یک عدد بنویسید، نه بازه. اگر سرمایه را مرحله‌ای لازم دارید، جمع کل را اینجا و سهم هر مرحله را در «پکیج‌های هزینه‌ای» بنویسید.' },
+        { id: 'm_packages', type: 'textarea', label: 'پکیج‌های هزینه‌ای', extra: true, help: 'تعریف پیش‌شرط برای هزینه‌های پروژه',
+          placeholder: 'برای مثال:\nمرحله اول، قرارداد بازیگران: ۲ میلیارد تومان\nمرحله دوم، فیلم‌برداری: ۳ میلیارد تومان\nاگر کارگردان موردنظر به کار اضافه شود: ۵۰۰ میلیون تومان بیشتر' },
         { id: 'm_funding', type: 'radio', label: 'وضعیت تأمین سرمایه', options: [
           o('full', 'کاملاً تأمین شده', 'pie4'), o('partial', 'بخشی تأمین شده', 'pie2'), o('none', 'تأمین نشده', 'pie0'), o('unknown', 'نامشخص', 'question'),
         ] },
@@ -340,7 +351,7 @@ export const SECTIONS: Section[] = [
         { id: 'q25_contact_role', type: 'text', label: 'سمت فرد پاسخ‌گو', required: true, countWith: 'q24_contact_name', max: 120, placeholder: 'برای مثال: مدیر تولید' },
         { id: 'q26_phone', type: 'tel', label: 'شماره تماس', required: true, max: 30, placeholder: '۰۹۱۲۳۴۵۶۷۸۹' },
         { id: 'q27_email', type: 'email', label: 'ایمیل', required: true, max: 200, placeholder: 'name@example.com' },
-        { id: 'k_alt', type: 'text', label: 'راه ارتباطی جایگزین', max: 200, placeholder: 'آیدی تلگرام، شماره دوم یا هر راه دیگر' },
+        { id: 'k_alt', type: 'text', extra: true, label: 'راه ارتباطی جایگزین', max: 200, placeholder: 'آیدی تلگرام، شماره دوم یا هر راه دیگر' },
       ] },
     ],
   },
@@ -349,7 +360,7 @@ export const SECTIONS: Section[] = [
     intro: 'هر چه به طراح کمک می‌کند اینجا بگذارید.',
     screens: [
       { id: 'files-1', optional: true, questions: (Object.keys(FILE_CATEGORIES) as FileCategory[]).map(c => ({
-        id: `f_${c}`, type: 'files' as const, category: c, label: FILE_CATEGORIES[c].title, help: FILE_CATEGORIES[c].hint,
+        id: `f_${c}`, type: 'files' as const, category: c, extra: c === 'other' || c === 'sponsorship', label: FILE_CATEGORIES[c].title, help: FILE_CATEGORIES[c].hint,
       })) },
     ],
   },
@@ -358,17 +369,22 @@ export const SECTIONS: Section[] = [
     intro: 'چیزی جا مانده؟ اینجا جایش است.',
     screens: [
       { id: 'extra-1', optional: true, questions: [
-        { id: 'x_notes', type: 'textarea', label: 'توضیحات تکمیلی صاحب پروژه' },
-        { id: 'x_link', type: 'text', label: 'لینک یا مرجع تکمیلی', max: 500, placeholder: 'https://' },
-        { id: 'x_tips', type: 'textarea', label: 'هر نکته‌ای که برای درک بهتر پروژه یا آماده‌سازی پروپوزال لازم است' },
+        { id: 'x_notes', type: 'textarea', extra: true, label: 'توضیحات تکمیلی صاحب پروژه' },
+        { id: 'x_link', type: 'text', extra: true, label: 'لینک یا مرجع تکمیلی', max: 500, placeholder: 'https://' },
+        { id: 'x_tips', type: 'textarea', extra: true, label: 'هر نکته‌ای که برای درک بهتر پروژه یا آماده‌سازی پروپوزال لازم است' },
+      ] },
+      { id: 'priority', title: 'میزان اهمیت پروژه', intro: 'به طراح بگویید این کار چقدر در اولویت است.', questions: [
+        { id: 'z_priority', type: 'radio', label: 'این پروژه چقدر اهمیت دارد؟', required: true, extra: true, show: canRank, help: 'این درجه روی کارت تسک می‌آید و طراح آن را می‌بیند.',
+          options: (Object.keys(PRIORITY) as Priority[]).map(k => o(k, `${PRIORITY[k]} (${k})`, `letter${k}`)) },
+        { id: 'z_priority_note', type: 'textarea', label: 'توضیح درباره اهمیت پروژه', extra: true, show: canRank, placeholder: 'چرا این درجه را انتخاب کردید؟ طراح باید چه چیزی را بداند؟' },
       ] },
     ],
   },
 ]
 
 export const QUESTIONS: Question[] = SECTIONS.flatMap(s => s.screens.flatMap(x => x.questions))
-/** شناسه‌ی ۲۵ سؤال اجباری اصلی؛ تعدادش در tests/form.test.ts کنترل می‌شود. */
-export const REQUIRED_IDS = QUESTIONS.filter(q => q.required && !q.countWith).map(q => q.id)
+/** شناسه‌ی ۲۵ سؤال اجباری اصلی، بدون درجه‌ی اهمیت؛ تعدادش در tests/form.test.ts کنترل می‌شود. */
+export const REQUIRED_IDS = QUESTIONS.filter(q => q.required && !q.countWith && q.id !== 'z_priority').map(q => q.id)
 
 export const labelOf = (q: Question, a: Answers) => typeof q.label === 'function' ? q.label(a) : q.label
 export const optionsOf = (q: Question, a: Answers) => typeof q.options === 'function' ? q.options(a) : q.options ?? []
@@ -452,7 +468,9 @@ export function sanitize(input: unknown): Answers {
     if (x.mode === 'season') return { mode: 'season', year: int(x.year, 1300, 1500), season: typeof x.season === 'string' && x.season in SEASONS ? x.season as Approx['season'] : undefined }
     if (x.mode === 'month') return { mode: 'month', year: int(x.year, 1300, 1500), month: int(x.month, 1, 12), part: typeof x.part === 'string' && x.part in MONTH_PARTS ? x.part as Approx['part'] : undefined }
   }
+  if (raw.can_rank === 'yes') out.can_rank = 'yes'
   for (const q of QUESTIONS) {
+    if (q.id.startsWith('z_priority') && !out.can_rank) continue
     const v = raw[q.id]
     if (q.type === 'files') {
       const k = linksKey(q.category!)

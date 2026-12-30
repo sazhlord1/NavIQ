@@ -9,15 +9,16 @@ import type { Brief } from './export'
 
 /** ترتیب بخش‌های بریف برای طراح. تست کنترل می‌کند هیچ سؤالی جا نمانده باشد. */
 export const PDF_SECTIONS: { title: string; mascot: string; color: SectionColor; ids: string[] }[] = [
+  { title: 'میزان اهمیت پروژه', mascot: 'edge', color: 'grape', ids: ['z_priority', 'z_priority_note'] },
   { title: 'معرفی و مشخصات اصلی پروژه', mascot: 'project', color: 'tomato', ids: ['q01_name', 'q02_content_type', 'q03_yt_category', 'q04_yt_rights', 'q04_note', 'q06_intro'] },
   { title: 'ساختار، ژانر و وضعیت اجرایی', mascot: 'finance', color: 'tangerine', ids: ['q05_genre', 'q07_structure', 'q08_duration', 'q09_episodes', 'q10_stage'] },
   { title: 'زمان‌بندی و مهلت پروپوزال', mascot: 'deadline', color: 'cobalt', ids: ['q_deadline', 'q11_dates', 'q12_dependency'] },
   { title: 'مزیت رقابتی و ظرفیت جلب توجه', mascot: 'edge', color: 'lime', ids: ['q13_edge', 'q14_viral'] },
-  { title: 'مخاطبان هدف و بازار جغرافیایی', mascot: 'audience', color: 'bubble', ids: ['q15_audience', 'q16_age', 'q17_market'] },
+  { title: 'مخاطبان هدف و بازار جغرافیایی', mascot: 'audience', color: 'bubble', ids: ['q15_audience', 'q15_note', 'q16_age', 'q17_market'] },
   { title: 'پلتفرم‌های انتشار', mascot: 'platforms', color: 'aqua', ids: ['q18_platforms', 'q18_vod', 'q18_social', 'q18_podcast', 'q18_tv', 'q18_site', 'q19_main_platform', 'q20_more', 'q20_note', 'p_channel_name', 'p_channel_link', 'p_channel_owner', 'p_stats', 'p_similar', 'p_repost'] },
   { title: 'عوامل اصلی و آثار شاخص', mascot: 'crew', color: 'grape', ids: ['q21_director', 'c_works', 'c_people', 'c_success'] },
   { title: 'همکاری خلاقانه و فرصت‌های اسپانسری', mascot: 'sponsorship', color: 'leaf', ids: ['q22_creative', 'q23_notes', 's_limits', 's_campaign'] },
-  { title: 'اطلاعات مالی و تأمین سرمایه', mascot: 'finance', color: 'sun', ids: ['m_need_status', 'm_need', 'm_funding', 'm_funded', 'm_multi', 'm_support', 'm_support_note'] },
+  { title: 'اطلاعات مالی و تأمین سرمایه', mascot: 'finance', color: 'sun', ids: ['m_need_status', 'm_need', 'm_packages', 'm_funding', 'm_funded', 'm_multi', 'm_support', 'm_support_note'] },
   { title: 'حقوق، مجوزها و محدودیت‌ها', mascot: 'rights', color: 'teal', ids: ['r_ownership', 'r_permits', 'r_limits'] },
   { title: 'توضیحات تکمیلی', mascot: 'extra', color: 'grape', ids: ['x_notes', 'x_link', 'x_tips'] },
   { title: 'اطلاعات تماس', mascot: 'contact', color: 'bubble', ids: ['q24_contact_name', 'q25_contact_role', 'q26_phone', 'q27_email', 'k_alt'] },
@@ -155,7 +156,8 @@ export async function toPdf(b: Brief): Promise<Buffer> {
   const facts: [string, string][] = [
     ['نوع محتوا', text('q02_content_type') ?? 'ثبت نشده'], ['مهلت تحویل پروپوزال', typeof b.answers.q_deadline === 'string' ? faDate(b.answers.q_deadline) : 'ثبت نشده'],
     ['کد پروژه', `${b.code}${b.version > 1 ? `، نسخه ${fa(b.version)}` : ''}`], ['تاریخ تهیه بریف', faDay(b.sentAt ?? b.createdAt)],
-    ['ناشر', b.owner], ['گرید', b.grade ? `${b.grade.value}، ${b.grade.label}` : 'در انتظار ارزیابی'],
+    ['ناشر', b.owner], ['تکمیل اطلاعات', `٪${fa(b.percent)}`],
+    ...(text('z_priority') ? [['اهمیت پروژه', text('z_priority')!] as [string, string]] : []),
   ]
   for (let i = 0; i < facts.length; i += 2) {
     const y0 = w.y; let max = y0
@@ -188,7 +190,7 @@ export async function toPdf(b: Brief): Promise<Buffer> {
   for (const s of PDF_SECTIONS) {
     const rows = s.ids.map(id => byId.get(id)!).filter(q => isVisible(q, b.answers)).map(q => ({ label: labelOf(q, b.answers), value: answerText(q, b.answers), required: q.required }))
       .filter(r => r.value || r.required)
-    if (s.mascot === 'extra' && !rows.length) continue
+    if ((s.mascot === 'extra' || s.ids[0] === 'z_priority') && !rows.length) continue
     head(s.title, s.mascot, s.color)
     if (!rows.length) { w.text('ثبت نشده', { font: 'r', size: 11.5, color: MUTE }); w.y += 9 }
     for (const r of rows) field(r.label, r.value ?? 'ثبت نشده')

@@ -65,13 +65,13 @@ export function Wizard({ taskId, initial, screen: startAt, files: initialFiles, 
   useEffect(() => {
     try {
       const l = JSON.parse(localStorage.getItem(key) ?? 'null') as { a: Answers; t: number; b?: string[] } | null
-      if (l && (l.b ? l.b.includes(rev) : l.t > +new Date(updatedAt))) { setAnswers(l.a); live.current.answers = l.a; live.current.dirty = true; void flush() } else localStorage.removeItem(key)
+      if (l && (l.b ? l.b.includes(rev) : l.t > +new Date(updatedAt))) { const a = { ...l.a, can_rank: initial.can_rank }; setAnswers(a); live.current.answers = a; live.current.dirty = true; void flush() } else localStorage.removeItem(key)
     } catch {}
     const online = () => void flush()
     const warn = (e: BeforeUnloadEvent) => { if (live.current.dirty && !live.current.stop) { void flush(); e.preventDefault() } }
     addEventListener('online', online); addEventListener('beforeunload', warn)
     return () => { removeEventListener('online', online); removeEventListener('beforeunload', warn); if (live.current.dirty) void flush() }
-  }, [key, updatedAt, rev, flush])
+  }, [key, updatedAt, rev, flush, initial.can_rank])
 
   const set = useCallback((k: string, v: Value) => {
     const next = normalize({ ...live.current.answers, [k]: v })
@@ -170,8 +170,8 @@ export function Wizard({ taskId, initial, screen: startAt, files: initialFiles, 
             {review ? <Mascot id="edge" color="tomato" pose="cheer" size="100%" /> : <Mascot id={cur.section.id} color={cur.section.color} pose={POSES[cur.sectionIndex]} size="100%" />}
           </div>
           <div className="stage-text">
-            <h1>{review ? version ? 'ویرایش کارت' : 'یک نگاه آخر' : cur.section.title}</h1>
-            <p>{review ? version ? 'هر بخش را که خواستید ویرایش کنید و بعد نسخه تازه را بفرستید.' : 'اگر همه‌چیز درست است، درخواست را بفرستید.' : cur.section.intro}</p>
+            <h1>{review ? version ? 'ویرایش کارت' : 'یک نگاه آخر' : cur.screen.intro ? cur.screen.title : cur.section.title}</h1>
+            <p>{review ? version ? 'هر بخش را که خواستید ویرایش کنید و بعد نسخه تازه را بفرستید.' : 'اگر همه‌چیز درست است، درخواست را بفرستید.' : cur.screen.intro ?? cur.section.intro}</p>
           </div>
         </aside>
 
@@ -186,7 +186,7 @@ export function Wizard({ taskId, initial, screen: startAt, files: initialFiles, 
             <Summary answers={answers} files={files} onEdit={id => go(id)} />
           </> : <>
             {optional && <div className="note"><strong>این بخش اختیاری است</strong><span>اگر الان اطلاعاتش را ندارید، رد شوید.</span></div>}
-            {cur.screen.title && <h2 className="ask-title">{cur.screen.title}</h2>}
+            {cur.screen.title && !cur.screen.intro && <h2 className="ask-title">{cur.screen.title}</h2>}
             <div className={cur.screen.id === 'files-1' ? 'ask-files' : 'ask-list'}>{cur.screen.questions.map(q => <Field key={q.id} q={q} ctx={ctx} />)}</div>
           </>}
           {result?.status === 'error' && <p className="note note-bad" role="alert">{result.error}</p>}
@@ -212,7 +212,7 @@ function Done({ taskId, mine, again }: { taskId: string; mine: boolean; again: b
         {(['project', 'sponsorship', 'edge', 'finance', 'contact'] as const).map((id, i) => <Mascot key={id} id={id} color={SECTIONS.find(s => s.id === id)!.color} pose="cheer" delay={i * .12} size="100%" />)}
       </div>
       <h1>{again ? 'نسخه تازه ثبت شد!' : 'درخواست شما رسید!'}</h1>
-      <p>{again ? 'کارت به‌روز شد. اگر تسک به طراح ارجاع شده باشد، نسخه تازه برای او هم فرستاده می‌شود.' : 'گرید اولیه‌ی پروژه همین حالا کنار تسک آمده است. مدیر NavIQ درخواست را می‌بیند و به طراح ارجاع می‌دهد.'}</p>
+      <p>{again ? 'کارت به‌روز شد. اگر تسک به طراح ارجاع شده باشد، نسخه تازه برای او هم فرستاده می‌شود.' : 'مدیر NavIQ درخواست را می‌بیند و به طراح ارجاع می‌دهد.'}</p>
       <div className="row"><Link className="btn btn-go" href={`/tasks/${taskId}`}>دیدن تسک</Link><Link className="btn btn-line" href={mine ? '/' : '/admin/tasks'}>{mine ? 'صفحه اصلی' : 'بورد تسک‌ها'}</Link></div>
     </main>
   )

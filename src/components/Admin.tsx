@@ -1,8 +1,7 @@
 'use client'
 import { useRouter } from 'next/navigation'
 import { useActionState, useRef, useState, useTransition } from 'react'
-import { addAdmin, assignTask, changeGrade, connectMyTelegram, deleteCard, markRead, removeAdmin, type State } from '@/app/actions'
-import type { Grade } from '@/lib/grading'
+import { addAdmin, assignTask, connectMyTelegram, deleteCard, markRead, removeAdmin, setCanRank, type State } from '@/app/actions'
 import { Confirm } from './Confirm'
 import { Glyph } from './Icon'
 import { Generate, Note } from './Forms'
@@ -48,17 +47,12 @@ export function DeleteCard({ id, title, code }: { id: string; title: string; cod
     </Confirm>)
 }
 
-const MEAN: Record<Grade, string> = { A: 'آماده ارائه', B: 'نیازمند توسعه', C: 'نیازمند تکمیل' }
-export function GradePicker({ id, value, title }: { id: string; value: Grade | null; title: string }) {
-  const [v, setV] = useState(value), [busy, go] = useTransition(), [bad, setBad] = useState(false), router = useRouter()
+/** کلید «تعیین اهمیت»: صاحب این حساب در انتهای فرم درجه‌ی A تا D می‌گذارد یا نه. */
+export function RankSwitch({ id, on, name, text }: { id: string; on: boolean; name: string; text?: boolean }) {
+  const [v, setV] = useState(on), [bad, setBad] = useState(false), [busy, go] = useTransition()
   return (
-    <label className={`grade grade-pick grade-${v ?? 'none'}`}><span className="sr">گرید {title}</span>
-      <select value={v ?? ''} disabled={busy} onChange={e => { const n = e.target.value as Grade, old = v; setV(n); setBad(false); go(async () => { const r = await changeGrade(id, n).catch(() => ({ error: 'x' }) as State); if (r?.error) { setV(old); setBad(true) } router.refresh() }) }}>
-        {!v && <option value="" disabled>بدون گرید</option>}
-        {(['A', 'B', 'C'] as Grade[]).map(g => <option key={g} value={g}>{g}، {MEAN[g]}</option>)}
-      </select><Glyph name="down" size={13} />{bad && <span className="msg msg-bad" role="alert">ثبت نشد</span>}
-    </label>
-  )
+    <label className="switch"><input type="checkbox" role="switch" checked={v} disabled={busy} onChange={e => { const n = e.target.checked; setV(n); setBad(false); go(async () => { const r = await setCanRank(id, n).catch(() => ({ error: 'x' }) as State); if (r?.error) { setV(!n); setBad(true) } }) }} />
+      <i aria-hidden="true" /><span className={text ? '' : 'sr'}>تعیین اهمیت پروژه{!text && ` برای ${name}`}</span>{bad && <span className="msg msg-bad" role="alert">ثبت نشد</span>}</label>)
 }
 export function MarkRead() {
   const [busy, go] = useTransition()

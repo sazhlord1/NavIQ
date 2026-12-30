@@ -1,10 +1,8 @@
 import 'server-only'
 import { env } from './env'
-import { codeOf, getSetting, listSent, listSubmissions, setSetting, type Grade, type Sent, type Task } from './db'
-import { answerText, QUESTIONS, sanitize, type Answers } from './form'
+import { codeOf, getSetting, listSent, listSubmissions, setSetting, type Sent, type Task } from './db'
+import { answerText, PRIORITY, QUESTIONS, sanitize, type Answers } from './form'
 import { fa, faDate } from './fa'
-
-export const GRADES: Record<Grade, string> = { A: 'آماده ارائه', B: 'نیازمند توسعه و بازطراحی', C: 'نیازمند تکمیل اساسی' }
 
 type Result<T> = { ok: true; result: T } | { ok: false; description: string; parameters?: { migrate_to_chat_id?: number } }
 export class TelegramError extends Error { constructor(m: string, public migrateTo?: string) { super(m) } }
@@ -50,12 +48,13 @@ export function caption(t: Task, a: Answers) {
     t.owner && `ناشر: ${esc(cut(t.owner.name || t.owner.email, 80))}`,
     team ? `ارجاع به: ${esc(cut(team, 150))}` : 'هنوز به کسی ارجاع نشده است.',
     '',
-    t.grade ? `گرید: <b>${t.grade}</b>، ${GRADES[t.grade]}${t.graded_by ? ` (${esc(cut(t.graded_by, 60))})` : ' (خودکار)'}` : 'گرید هنوز مشخص نیست.',
+    t.priority && `اهمیت پروژه: <b>${t.priority}</b>، ${PRIORITY[t.priority]}`,
+    t.priority && typeof a.z_priority_note === 'string' && a.z_priority_note.trim() && esc(cut(a.z_priority_note.trim(), 300)),
+    t.score != null && `تکمیل اطلاعات: ٪${fa(t.score)}`,
   ].filter(x => typeof x === 'string').join('\n')
 }
 export const keyboard = (t: Task) => ({
   inline_keyboard: [
-    ...(Object.keys(GRADES) as Grade[]).map(g => [{ text: `${t.grade === g ? '✅ ' : ''}${g}  ${GRADES[g]}`, callback_data: `g:${t.id}:${g}` }]),
     ...(env.appUrl.startsWith('https:') ? [[{ text: 'باز کردن در NavIQ', url: `${env.appUrl}/tasks/${t.id}` }]] : []),
   ],
 })
@@ -79,7 +78,7 @@ export async function sendBrief(chat: string, t: Task, a: Answers, pdf: Buffer, 
   return { chat, message: m.message_id }
 }
 
-/** گرید و نام ارجاع‌شده‌ها را زیر همه‌ی پیام‌های همین نسخه به‌روز می‌کند؛ خطا مزاحم کار اصلی نمی‌شود. */
+/** نام ارجاع‌شده‌ها را زیر همه‌ی پیام‌های همین نسخه به‌روز می‌کند؛ خطا مزاحم کار اصلی نمی‌شود. */
 export async function refreshMessages(t: Task) {
   if (!t.version) return
   const [sent, subs] = await Promise.all([listSent(t.id, t.version), listSubmissions(t.id)])

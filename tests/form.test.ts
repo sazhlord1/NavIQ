@@ -5,10 +5,10 @@ import { errorsIn, isVisible, optionsOf, progressOf, QUESTIONS, REQUIRED_IDS, sa
 import { PDF_SECTIONS, toPdf } from '../src/lib/pdf'
 import { MASCOTS } from '../src/lib/art'
 import { SAMPLE } from './sample'
-import { autoGrade, gradeOf } from '../src/lib/grading'
+import { completeness } from '../src/lib/complete'
 
 const q = (id: string) => QUESTIONS.find(x => x.id === id)!
-const brief = (answers: Answers): Brief => ({ code: 'NQ-1', projectId: 'p', title: 'نمونه', version: 1, owner: 'ناشر', createdAt: '2026-12-29T00:00:00Z', sentAt: null, answers, files: [], grade: null })
+const brief = (answers: Answers): Brief => ({ code: 'NQ-1', projectId: 'p', title: 'نمونه', version: 1, owner: 'ناشر', createdAt: '2026-12-29T00:00:00Z', sentAt: null, answers, files: [], percent: 70 })
 
 test('۱۳ دسته با ترتیب مصوب', () => assert.deepEqual(SECTIONS.map(s => s.title), [
   'اطلاعات اصلی پروژه', 'وضعیت اجرایی و زمان‌بندی', 'مزیت رقابتی', 'مخاطبان هدف', 'پلتفرم‌های انتشار', 'عوامل اصلی و سوابق', 'فرصت‌های اسپانسری',
@@ -16,7 +16,7 @@ test('۱۳ دسته با ترتیب مصوب', () => assert.deepEqual(SECTIONS.m
 test('دقیقاً ۲۵ سؤال اجباری و شناسه‌های یکتا', () => {
   assert.equal(REQUIRED_IDS.length, 25); assert.equal(new Set(QUESTIONS.map(x => x.id)).size, QUESTIONS.length); assert.ok(q('q22_creative').required)
 })
-test('تعداد گزینه‌ها', () => { for (const id of ['q08_duration', 'q09_episodes', 'q15_audience', 'q16_age']) assert.equal(optionsOf(q(id), {}).length, 4, id); assert.equal(optionsOf(q('q17_market'), {}).length, 5) })
+test('تعداد گزینه‌ها', () => { for (const id of ['q09_episodes', 'q15_audience', 'q16_age']) assert.equal(optionsOf(q(id), {}).length, 4, id); assert.equal(optionsOf(q('q08_duration'), {}).length, 5); assert.equal(optionsOf(q('q17_market'), {}).length, 5) })
 test('سؤال‌های اجباری فعال در هر مسیر: ۲۲ تا ۲۵، بدون بن‌بست', () => {
   const totals: Record<string, number> = {}
   for (const type of optionsOf(q('q02_content_type'), {}).map(o => o.id)) for (const st of ['single', 'series']) {
@@ -48,21 +48,27 @@ test('PDF واقعی، حتی با متن خیلی بلند', async () => {
   const pdf = await toPdf(brief(sanitize({ ...SAMPLE, q06_intro: 'متن بلند '.repeat(220), r_limits: 'x'.repeat(2000) }))); assert.equal(pdf.subarray(0, 5).toString(), '%PDF-')
 })
 
-test('گرید: وزن‌ها و مرزها عیناً مطابق سند', () => {
-  const s = autoGrade(sanitize(SAMPLE), [], new Date('2026-12-29'))
-  assert.deepEqual(s.criteria.map(c => c.max), [24, 19, 19, 14, 10, 9]); assert.equal(s.criteria.flatMap(c => c.subs).length, 26)
-  assert.deepEqual([80, 79.5, 55, 54.5].map(gradeOf), ['A', 'B', 'B', 'C'])
-  assert.equal(s.total, s.criteria.reduce((n, c) => n + c.score, 0) + s.bonus)
+const MIN = Object.fromEntries(Object.entries(SAMPLE).filter(([k]) => QUESTIONS.some(x => x.required && k.startsWith(x.id))))
+test('درصد تکمیل: خالی ۰، حداقلی کمتر از نمونه، فرم کامل ۱۰۰', () => {
+  const long = 'کلمه '.repeat(30), files = (['brand', 'images', 'trailer', 'works', 'analytics'] as const).map(category => ({ category }))
+  const full: Answers = { ...SAMPLE, q06_intro: long, q13_edge: long, q12_dependency: 'yes', q18_vod: ['filimo'], q18_social: ['youtube'], m_need_status: 'exact', m_multi: 'yes', m_support_note: 'x', s_limits: 'x', r_permits: 'x', r_limits: 'x',
+    p_channel_name: 'x', p_channel_owner: 'x', p_stats: 'x', p_similar: 'x', p_repost: 'x', c_people: 'x', c_success: 'x' }
+  const r = [completeness({}, []), completeness(sanitize(MIN), []), completeness(sanitize(SAMPLE), []), completeness(sanitize(full), files)]
+  console.log('      درصدها:', r.map(x => x.percent).join(' | '))
+  assert.equal(r[0].percent, 0); assert.ok(r[1].percent < r[2].percent && r[2].percent < 100); assert.deepEqual(r[3].parts.flatMap(p => [...p.missing, ...p.partial]), []); assert.equal(r[3].percent, 100)
 })
-test('گرید: فرم حداقلی C، نمونه B، فرم کامل و مستند A', () => {
-  const at = new Date('2026-12-29'), min = Object.fromEntries(Object.entries(SAMPLE).filter(([k]) => QUESTIONS.some(x => x.required && k.startsWith(x.id))))
-  const long = 'کلمه '.repeat(30)
-  const full = { ...SAMPLE, q06_intro: long, q13_edge: long, q18_vod: ['filimo'], q22_creative: ['campaign', 'interactive', 'direct'], q15_audience: ['adults'], q12_dependency: 'yes', m_need_status: 'exact', m_funding: 'none', m_multi: 'yes', r_permits: 'دارد', r_limits: 'ندارد',
-    p_stats: '۱۲۰ هزار دنبال‌کننده', c_people: 'نام چهره', c_success: '۲ میلیون بازدید', c_works: [1, 2, 3].map(i => ({ title: `اثر ${i}`, role: 'کارگردان', note: 'https://a.ir' })) }
-  const f = (['brand', 'images', 'analytics'] as const).map(category => ({ category }))
-  const r = [autoGrade(sanitize(min), [], at), autoGrade(sanitize(SAMPLE), [], at), autoGrade(sanitize(full), f, at)]
-  console.log('      امتیازها:', r.map(x => `${x.total} ${x.grade}`).join(' | ')); assert.deepEqual(r.map(x => x.grade), ['C', 'B', 'A'])
+test('درصد تکمیل فقط اطلاعات را می‌سنجد: پاسخ منفی کمبود نیست، «نامشخص» هست', () => {
+  const at = (x: Answers) => completeness(sanitize({ ...SAMPLE, ...x }), []).percent
+  assert.equal(at({ q12_dependency: 'no' }), at({ q12_dependency: 'yes' })); assert.equal(at({ m_funding: 'none' , m_funded: undefined }) > 0, true)
+  assert.ok(at({ q08_duration: 'unknown' }) < at({})); assert.equal(at({ m_packages: 'x', q15_note: 'x', x_tips: 'x' }), at({}))
 })
+test('اهمیت پروژه فقط با اجازه: سؤال، خطا، CSV و PDF', () => {
+  const no = sanitize({ ...SAMPLE, z_priority: 'A' }), yes = sanitize({ ...SAMPLE, can_rank: 'yes', z_priority: 'A', z_priority_note: 'کمپین نوروز' })
+  assert.ok(!visibleScreens(no).some(s => s.screen.id === 'priority')); assert.ok(!toCsv(brief(no)).toString().includes('z_priority')); assert.deepEqual(errorsIn(QUESTIONS, no), {})
+  assert.equal(visibleScreens(yes).at(-1)!.screen.id, 'priority'); assert.ok(toCsv(brief(yes)).toString().includes('خیلی زیاد (A)')); assert.ok(errorsIn(QUESTIONS, sanitize({ ...SAMPLE, can_rank: 'yes' })).z_priority)
+  assert.equal(completeness(yes, []).percent, completeness(no, []).percent)
+})
+test('جایگاه‌های اسپانسری سقف ندارند', () => { const all = optionsOf(q('q22_creative'), {}).filter(o => !o.exclusive).map(o => o.id); assert.deepEqual(sanitize({ q22_creative: all }).q22_creative, all) })
 test('گزینه‌های تازه: نوع حمایت، پلتفرم مشخص، بازار بدون جغرافیا', () => {
   assert.equal(isVisible(q('m_support_note'), { m_support: ['cash'] }), false); assert.ok(isVisible(q('m_support_note'), { m_support: ['service'] }))
   assert.ok(isVisible(q('q18_vod'), { q18_platforms: ['vod'] })); assert.deepEqual(sanitize({ q17_market: ['iran', 'anywhere'] }).q17_market, ['anywhere'])

@@ -1,12 +1,14 @@
 import Link from 'next/link'
-import type { Activity, Grade, Task } from '@/lib/db'
+import type { Activity, Task } from '@/lib/db'
+import { PRIORITY, type Priority } from '@/lib/form'
+import { STATUS, type Status } from '@/lib/status'
 import { fa, faAgo, faDateTime } from '@/lib/fa'
 
-const MEAN: Record<Grade, string> = { A: 'آماده ارائه', B: 'نیازمند توسعه و بازطراحی', C: 'نیازمند تکمیل اساسی' }
-export function GradeBadge({ grade, big }: { grade: Grade | null; big?: boolean }) {
-  return grade ? <span className={`grade grade-${grade} ${big ? 'grade-big' : ''}`}><b dir="ltr">{grade}</b><span>{MEAN[grade]}</span></span> : <span className="grade grade-none">{big ? 'گرید هنوز مشخص نشده' : 'بدون گرید'}</span>
+export function PriorityBadge({ value, big }: { value: Priority | null; big?: boolean }) {
+  return value && <span className={`grade grade-${value} ${big ? 'grade-big' : ''}`} title={`اهمیت پروژه: ${PRIORITY[value]}`}><span>اهمیت</span><b dir="ltr">{value}</b>{big && <span>{PRIORITY[value]}</span>}</span>
 }
-export const OUTCOME = { open: 'در جریان', success: 'موفق', fail: 'ناموفق' }
+export const Percent = ({ value }: { value: number }) => <span className="pct" title="تکمیل اطلاعات"><progress max={100} value={value} aria-hidden="true" />٪{fa(value)} تکمیل</span>
+export const OUTCOME = { open: 'بدون نتیجه', success: 'موفق', fail: 'ناموفق' }
 /** ناشر فقط می‌بیند کار کجاست؛ مشکل تلگرام به او مربوط نیست. */
 export const statusOf = (t: Task) => !t.version ? 'پیش‌نویس' : t.assignees?.length ? 'پیش طراح' : 'در صف بررسی'
 
@@ -19,6 +21,10 @@ function say(a: Activity) {
     case 'task_resent': return `نسخه ${fa(d.version ?? '')} را فرستاد`
     case 'delivery_failed': return `ارسال به تلگرام انجام نشد: ${d.error ?? ''}`
     case 'outcome': return `نتیجه را «${OUTCOME[d.outcome as keyof typeof OUTCOME] ?? ''}» گذاشت`
+    case 'status': return `کارت را از ${STATUS[d.from as Status] ?? ''} به ${STATUS[d.to as Status] ?? ''} برد`
+    case 'measured': return `تکمیل اطلاعات را ٪${fa(d.percent ?? '')} حساب کرد`
+    case 'rank_on': return `اجازه تعیین اهمیت پروژه را به ${d.user} داد`
+    case 'rank_off': return `اجازه تعیین اهمیت پروژه را از ${d.user} گرفت`
     case 'grade': return d.from ? `گرید را از ${d.from} به ${d.grade} تغییر داد` : `گرید ${d.grade} داد`
     case 'auto_grade': return `گرید خودکار ${d.grade} داد`
     case 'assigned': return `تسک را به ${d.to} ارجاع داد`

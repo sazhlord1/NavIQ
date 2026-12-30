@@ -3,14 +3,14 @@ import { answerText, FILE_CATEGORIES, isVisible, labelOf, linksKey, SECTIONS, ty
 export type ExportFile = { category: FileCategory; name: string; size: number; url: string }
 export type Brief = {
   code: string; projectId: string; title: string; version: number; owner: string; createdAt: string; sentAt: string | null
-  answers: Answers; files: ExportFile[]; grade: { value: string; label: string; by: string | null } | null
+  answers: Answers; files: ExportFile[]; percent: number
 }
 
 /** اکسل متنِ شروع‌شده با = + - @ را فرمول می‌بیند؛ با ' خنثی می‌شود. */
 const cell = (s: string) => `"${(/^[=+\-@\t\r]/.test(s) ? `'${s}` : s).replace(/"/g, '""')}"`
 
 export function toCsv(b: Brief): Buffer {
-  const rows = [['شناسه سؤال', 'دسته', 'سؤال', 'پاسخ', 'وضعیت'], ['project_code', 'پروژه', 'کد پروژه', b.code, ''], ['version', 'پروژه', 'نسخه', String(b.version), ''], ['owner', 'پروژه', 'ناشر', b.owner, '']]
+  const rows = [['شناسه سؤال', 'دسته', 'سؤال', 'پاسخ', 'وضعیت'], ['project_code', 'پروژه', 'کد پروژه', b.code, ''], ['version', 'پروژه', 'نسخه', String(b.version), ''], ['owner', 'پروژه', 'ناشر', b.owner, ''], ['completeness', 'پروژه', 'تکمیل اطلاعات (درصد)', String(b.percent), '']]
   for (const s of SECTIONS) for (const q of s.screens.flatMap(x => x.questions)) {
     if (!isVisible(q, b.answers) || q.id === 'f_sponsorship_inline') continue
     const files = q.type === 'files' ? b.files.filter(f => f.category === q.category).map(f => `${f.name}: ${f.url}`) : []
@@ -29,8 +29,8 @@ export function toJson(b: Brief): Buffer {
     category: c, folder: FILE_CATEGORIES[c].folder, title: FILE_CATEGORIES[c].title,
     files: b.files.filter(f => f.category === c).map(({ name, size, url }) => ({ name, size, url })), links: b.answers[linksKey(c)] ?? [],
   }))
-  const { code, projectId, title, version, owner, createdAt, sentAt, grade } = b
-  return Buffer.from(JSON.stringify({ projectId, code, title, version, owner, createdAt, sentAt, formStatus: version ? 'submitted' : 'draft', grade, answers, files }, null, 2))
+  const { code, projectId, title, version, owner, createdAt, sentAt, percent } = b
+  return Buffer.from(JSON.stringify({ projectId, code, title, version, owner, createdAt, sentAt, formStatus: version ? 'submitted' : 'draft', completeness: percent, answers, files }, null, 2))
 }
 
 export const fileName = (code: string, title: string) => `${code} ${title.replace(/[^\p{L}\p{M}\p{N}\u200c ._-]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 60)}`.trim()

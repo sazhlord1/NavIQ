@@ -74,6 +74,8 @@ const GLYPHS: Record<string, string> = {
   palette: '<path class="f" d="M12 3a9 9 0 1 0 0 18c2 0 2-1.500 1.500-2.500-.7-1.500.5-3 2-3H18a3 3 0 0 0 3-3c0-5.500-4-9.500-9-9.500z"/><circle class="w" cx="8" cy="9" r="1.500"/><circle class="w" cx="13" cy="7" r="1.500"/><circle class="w" cx="7" cy="14" r="1.500"/>',
   image: '<rect class="f" x="3" y="4.500" width="18" height="15" rx="3"/><path class="wl" d="m5 17 4.500-5 3 3 2.500-2.500 4 4.500"/><circle class="w" cx="15.500" cy="9" r="1.500"/>',
   chart: '<path d="M6 20v-7M12 20V5M18 20v-10" stroke-width="4.200"/>',
+  letterA: '<path d="M7 18.500 12 5.500l5 13M8.800 14.200h6.400"/>', letterB: '<path d="M8 5.500h4.500a3.200 3.200 0 0 1 0 6.400H8zM8 11.900h5a3.300 3.300 0 0 1 0 6.600H8z"/>',
+  letterC: '<path d="M17 8.500a6.300 6.300 0 1 0 0 7"/>', letterD: '<path d="M8 5.500h3a6.500 6.500 0 0 1 0 13H8z"/>',
   folder: '<path class="f" d="M3 5h7l2 2.500h9V19H3z"/>' + eyes(13.5),
 }
 const PALETTE = ['sun', 'aqua', 'bubble', 'leaf', 'tangerine', 'grape', 'lime', 'cobalt', 'tomato', 'teal'] as const
